@@ -13,6 +13,7 @@ COPY --from=deps /app/web/node_modules ./web/node_modules
 COPY web ./web
 COPY data/schools.sqlite ./data/schools.sqlite
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_STANDALONE=true
 ENV SCHOOLS_DB_PATH=/app/data/schools.sqlite
 WORKDIR /app/web
 RUN npm run build

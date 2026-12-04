@@ -188,7 +188,7 @@ export function CompareClient({
   hadUrlParams,
 }: CompareClientProps) {
   const router = useRouter();
-  const { compareList, removeCompare, toggleCompare } = useAppContext();
+  const { compareList, addCompare, removeCompare, clearCompare } = useAppContext();
   const schools = initialSchools;
   const [addUrn, setAddUrn] = useState("");
   const [copied, setCopied] = useState(false);
@@ -203,24 +203,44 @@ export function CompareClient({
   const handleRemove = (urn: string) => {
     removeCompare(urn);
     const remaining = schools.filter((s) => s.urn !== urn).map((s) => s.urn);
-    router.push(remaining.length > 0 ? `/compare?urns=${remaining.join(",")}` : "/compare");
+    if (remaining.length === 0) {
+      clearCompare();
+      router.push("/compare?urns=empty");
+    } else {
+      router.push(`/compare?urns=${remaining.join(",")}`);
+    }
   };
 
   const handleAdd = () => {
     if (!addUrn || schools.some((s) => s.urn === addUrn) || schools.length >= 4) return;
     const option = allSchoolOptions.find((o) => o.urn === addUrn);
-    if (option) toggleCompare(option.urn, option.name);
+    if (option) addCompare(option.urn, option.name);
     const nextUrns = [...schools.map((s) => s.urn), addUrn];
     setAddUrn("");
     router.push(`/compare?urns=${nextUrns.join(",")}`);
   };
 
-  const copyShareUrl = () => {
-    if (typeof window !== "undefined") {
-      navigator.clipboard?.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+  const copyShareUrl = async () => {
+    if (typeof window === "undefined") return;
+    const url = window.location.href;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const el = document.createElement("textarea");
+        el.value = url;
+        el.style.position = "fixed";
+        el.style.opacity = "0";
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand("copy");
+        document.body.removeChild(el);
+      }
+    } catch {
+      // Clipboard may be blocked in restricted iframes; still display URL hint
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   const barColors = ["#153b5e", "#157355", "#b36b15", "#6e5494"];

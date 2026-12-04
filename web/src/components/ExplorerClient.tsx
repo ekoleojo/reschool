@@ -18,10 +18,22 @@ interface ExplorerClientProps {
 }
 
 export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps) {
-  const { persona, toggleCompare, isCompared } = useAppContext();
+  const {
+    persona,
+    activePreset,
+    weights,
+    applyPreset,
+    setSliderWeight,
+    compareList,
+    toggleCompare,
+    isCompared,
+  } = useAppContext();
 
-  const [schools, setSchools] = useState<SchoolSummary[]>(initialSchools);
-  const [resolvedPc, setResolvedPc] = useState<string | null>(null);
+  const [postcodeResult, setPostcodeResult] = useState<{
+    key: string;
+    schools: SchoolSummary[];
+    resolvedPc: string | null;
+  } | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Filters
@@ -34,78 +46,75 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
   const [sixthFormOnly, setSixthFormOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
-  // Ranking weights: null override follows global persona default automatically
+  // Ranking panel & audit drawer
   const [showWeights, setShowWeights] = useState(true);
-  const [presetOverride, setPresetOverride] = useState<PresetKey | null>(null);
-  const [customWeights, setCustomWeights] = useState<WeightConfig | null>(null);
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
 
-  const activePreset: PresetKey =
-    presetOverride ?? (persona === "teacher" ? "teacher_health" : "parent_balanced");
+  const postcodeKey = `${postcode.trim().toUpperCase()}|${radius}`;
 
-  const weights: WeightConfig = useMemo(() => {
-    if (activePreset === "custom" && customWeights) return customWeights;
-    if (activePreset !== "custom") return RANKING_PRESETS[activePreset].weights;
-    return RANKING_PRESETS.parent_balanced.weights;
-  }, [activePreset, customWeights]);
-
-  // Fetch filtered schools from /api/schools when query/postcode/filters change
+  // Server-side R-Tree spatial lookup when a UK postcode is entered
   useEffect(() => {
+    const pc = postcode.trim();
+    if (!pc) return;
+
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      const hasActiveServerFilter =
-        query.trim() !== "" ||
-        postcode.trim() !== "" ||
-        sector !== "all" ||
-        region !== "all" ||
-        excludeSelective ||
-        sixthFormOnly;
-
-      if (!hasActiveServerFilter) {
-        setSchools(initialSchools);
-        setResolvedPc(null);
-        return;
-      }
-
       setLoading(true);
       try {
         const sp = new URLSearchParams();
-        if (query.trim()) sp.set("q", query.trim());
-        if (postcode.trim()) {
-          sp.set("postcode", postcode.trim());
-          sp.set("radius", radius);
-        }
-        if (sector !== "all") sp.set("sector", sector);
-        if (region !== "all") sp.set("region", region);
-        if (excludeSelective) sp.set("excludeSelective", "true");
-        if (sixthFormOnly) sp.set("sixthFormOnly", "true");
-
+        sp.set("postcode", pc);
+        sp.set("radius", radius);
         const res = await fetch(`/api/schools?${sp.toString()}`, {
           signal: controller.signal,
         });
         if (res.ok) {
           const data = await res.json();
-          setSchools(data.schools ?? []);
-          setResolvedPc(data.resolvedPostcode ? data.resolvedPostcode.postcode : null);
+          setPostcodeResult({
+            key: `${pc.toUpperCase()}|${radius}`,
+            schools: data.schools ?? [],
+            resolvedPc: data.resolvedPostcode ? data.resolvedPostcode.postcode : null,
+          });
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          console.error("Search fetch failed:", err);
+          console.error("Postcode search fetch failed:", err);
         }
       } finally {
         setLoading(false);
       }
-    }, 180);
+    }, 150);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, postcode, radius, sector, region, excludeSelective, sixthFormOnly, initialSchools]);
+  }, [postcode, radius]);
 
-  // Client-side instant weighted scoring & sorting (zero server CPU when dragging sliders!)
+  const activeSchools =
+    postcode.trim() && postcodeResult?.key === postcodeKey
+      ? postcodeResult.schools
+      : initialSchools;
+  const resolvedPc =
+    postcode.trim() && postcodeResult?.key === postcodeKey
+      ? postcodeResult.resolvedPc
+      : null;
+
+  // Synchronous client-side filtering + weighted ranking (0ms response on every button/slider!)
   const rankedSchools = useMemo(() => {
-    const computed = schools.map((school) => ({
+    const q = query.trim().toLowerCase();
+    const filtered = activeSchools.filter((school) => {
+      if (sector !== "all" && school.sector !== sector) return false;
+      if (region !== "all" && school.region !== region) return false;
+      if (excludeSelective && school.admissionsPolicy.startsWith("Selective")) return false;
+      if (sixthFormOnly && !school.hasSixthForm) return false;
+      if (q) {
+        const haystack = `${school.name} ${school.urn} ${school.laName} ${school.town ?? ""} ${school.postcode} ${school.trustName ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const computed = filtered.map((school) => ({
       school,
       calc: computeCompositeScore(school, weights),
       rank: null as number | null,
@@ -128,26 +137,13 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
       }
     }
     return computed;
-  }, [schools, weights]);
+  }, [activeSchools, query, sector, region, excludeSelective, sixthFormOnly, weights]);
 
   const totalWeight =
     weights.p1 + weights.p2 + weights.p3 + weights.p4 + weights.p5 + weights.p6;
 
-  const applyPreset = (key: Exclude<PresetKey, "custom">) => {
-    if (
-      (persona === "parent" && key === "parent_balanced") ||
-      (persona === "teacher" && key === "teacher_health")
-    ) {
-      setPresetOverride(null);
-    } else {
-      setPresetOverride(key);
-    }
-    setCustomWeights(null);
-  };
-
   const handleSlider = (key: keyof WeightConfig, value: number) => {
-    setPresetOverride("custom");
-    setCustomWeights({ ...weights, [key]: value });
+    setSliderWeight(key, value);
   };
 
   return (
@@ -593,9 +589,26 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
                         <button
                           type="button"
                           className={`btn btn-sm ${compared ? "btn-primary" : ""}`}
+                          disabled={!compared && compareList.length >= 4}
+                          title={
+                            !compared && compareList.length >= 4
+                              ? "Compare tray is full (4/4) — remove a school from the bottom bar to add another"
+                              : compared
+                                ? "Remove from comparison"
+                                : "Add to comparison"
+                          }
+                          style={
+                            !compared && compareList.length >= 4
+                              ? { opacity: 0.55, cursor: "not-allowed" }
+                              : undefined
+                          }
                           onClick={() => toggleCompare(school.urn, school.name)}
                         >
-                          {compared ? "✓ Comparing" : "+ Compare"}
+                          {compared
+                            ? "✓ Comparing"
+                            : compareList.length >= 4
+                              ? "Full (4/4)"
+                              : "+ Compare"}
                         </button>
                         <Link href={`/school/${school.slug}`} className="btn btn-soft btn-sm">
                           Profile →

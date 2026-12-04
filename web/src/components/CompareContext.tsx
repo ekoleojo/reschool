@@ -1,7 +1,8 @@
 "use client";
 
-import React, { createContext, useContext, useSyncExternalStore } from "react";
-import type { Persona } from "@/lib/types";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { RANKING_PRESETS } from "@/lib/scoring";
+import type { Persona, PresetKey, WeightConfig } from "@/lib/types";
 
 interface CompareEntry {
   urn: string;
@@ -11,7 +12,12 @@ interface CompareEntry {
 interface AppContextValue {
   persona: Persona;
   setPersona: (p: Persona) => void;
+  activePreset: PresetKey;
+  weights: WeightConfig;
+  applyPreset: (key: Exclude<PresetKey, "custom">) => void;
+  setSliderWeight: (key: keyof WeightConfig, value: number) => void;
   compareList: CompareEntry[];
+  addCompare: (urn: string, name: string) => void;
   toggleCompare: (urn: string, name: string) => void;
   removeCompare: (urn: string) => void;
   clearCompare: () => void;
@@ -21,97 +27,112 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 const COMPARE_KEY = "schoollens_compare_v1";
 const PERSONA_KEY = "schoollens_persona_v1";
-const STORE_EVENT = "schoollens-store-change";
 
 const DEFAULT_COMPARE: CompareEntry[] = [
   { urn: "138421", name: "Oakridge Community Academy" },
   { urn: "101245", name: "St Jude's Royal Grammar School" },
   { urn: "142910", name: "Alderley Independent Senior School" },
 ];
-const DEFAULT_COMPARE_JSON = JSON.stringify(DEFAULT_COMPARE);
 
-function subscribe(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(STORE_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(STORE_EVENT, callback);
-  };
-}
-
-function getPersonaSnapshot(): Persona {
+function safeGetStorage(key: string): string | null {
   try {
-    const val = localStorage.getItem(PERSONA_KEY);
-    return val === "teacher" ? "teacher" : "parent";
+    return typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
   } catch {
-    return "parent";
+    return null;
   }
 }
 
-function getCompareSnapshot(): string {
+function safeSetStorage(key: string, value: string): void {
   try {
-    const val = localStorage.getItem(COMPARE_KEY);
-    return val ?? DEFAULT_COMPARE_JSON;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(key, value);
+    }
   } catch {
-    return DEFAULT_COMPARE_JSON;
+    // Gracefully ignore SecurityError inside sandboxed/cross-origin preview iframes
   }
-}
-
-function notifyStore() {
-  window.dispatchEvent(new Event(STORE_EVENT));
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const persona = useSyncExternalStore<Persona>(
-    subscribe,
-    getPersonaSnapshot,
-    () => "parent"
-  );
-  const compareJson = useSyncExternalStore<string>(
-    subscribe,
-    getCompareSnapshot,
-    () => DEFAULT_COMPARE_JSON
-  );
+  const [persona, setPersonaState] = useState<Persona>("parent");
+  const [activePreset, setActivePreset] = useState<PresetKey>("parent_balanced");
+  const [weights, setWeights] = useState<WeightConfig>({
+    ...RANKING_PRESETS.parent_balanced.weights,
+  });
+  const [compareList, setCompareList] = useState<CompareEntry[]>(DEFAULT_COMPARE);
 
-  let compareList: CompareEntry[] = DEFAULT_COMPARE;
-  try {
-    const parsed = JSON.parse(compareJson);
-    if (Array.isArray(parsed)) compareList = parsed.slice(0, 4);
-  } catch {
-    compareList = DEFAULT_COMPARE;
-  }
-
-  const writeCompare = (next: CompareEntry[]) => {
-    try {
-      localStorage.setItem(COMPARE_KEY, JSON.stringify(next.slice(0, 4)));
-      notifyStore();
-    } catch {
-      // Ignore storage quota errors
+  // Best-effort hydration from localStorage on mount without breaking if blocked
+  useEffect(() => {
+    const savedPersona = safeGetStorage(PERSONA_KEY);
+    if (savedPersona === "teacher") {
+      queueMicrotask(() => {
+        setPersonaState("teacher");
+        setActivePreset("teacher_health");
+        setWeights({ ...RANKING_PRESETS.teacher_health.weights });
+      });
     }
+    const savedCompare = safeGetStorage(COMPARE_KEY);
+    if (savedCompare) {
+      try {
+        const parsed = JSON.parse(savedCompare);
+        if (Array.isArray(parsed)) {
+          queueMicrotask(() => setCompareList(parsed.slice(0, 4)));
+        }
+      } catch {
+        // Ignore invalid JSON
+      }
+    }
+  }, []);
+
+  const setPersona = (next: Persona) => {
+    setPersonaState(next);
+    safeSetStorage(PERSONA_KEY, next);
+    const defaultPreset: Exclude<PresetKey, "custom"> =
+      next === "teacher" ? "teacher_health" : "parent_balanced";
+    setActivePreset(defaultPreset);
+    setWeights({ ...RANKING_PRESETS[defaultPreset].weights });
   };
 
-  const setPersona = (p: Persona) => {
-    try {
-      localStorage.setItem(PERSONA_KEY, p);
-      notifyStore();
-    } catch {
-      // Ignore
-    }
+  const applyPreset = (key: Exclude<PresetKey, "custom">) => {
+    setActivePreset(key);
+    setWeights({ ...RANKING_PRESETS[key].weights });
+  };
+
+  const setSliderWeight = (key: keyof WeightConfig, value: number) => {
+    setActivePreset("custom");
+    setWeights((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateCompare = (updater: (prev: CompareEntry[]) => CompareEntry[]) => {
+    setCompareList((prev) => {
+      const next = updater(prev).slice(0, 4);
+      safeSetStorage(COMPARE_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const addCompare = (urn: string, name: string) => {
+    updateCompare((prev) => {
+      if (prev.some((item) => item.urn === urn) || prev.length >= 4) return prev;
+      return [...prev, { urn, name }];
+    });
   };
 
   const toggleCompare = (urn: string, name: string) => {
-    if (compareList.some((item) => item.urn === urn)) {
-      writeCompare(compareList.filter((item) => item.urn !== urn));
-    } else if (compareList.length < 4) {
-      writeCompare([...compareList, { urn, name }]);
-    }
+    updateCompare((prev) => {
+      if (prev.some((item) => item.urn === urn)) {
+        return prev.filter((item) => item.urn !== urn);
+      }
+      if (prev.length >= 4) return prev;
+      return [...prev, { urn, name }];
+    });
   };
 
   const removeCompare = (urn: string) => {
-    writeCompare(compareList.filter((item) => item.urn !== urn));
+    updateCompare((prev) => prev.filter((item) => item.urn !== urn));
   };
 
-  const clearCompare = () => writeCompare([]);
+  const clearCompare = () => updateCompare(() => []);
+
   const isCompared = (urn: string) => compareList.some((item) => item.urn === urn);
 
   return (
@@ -119,7 +140,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         persona,
         setPersona,
+        activePreset,
+        weights,
+        applyPreset,
+        setSliderWeight,
         compareList,
+        addCompare,
         toggleCompare,
         removeCompare,
         clearCompare,

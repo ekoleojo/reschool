@@ -11,9 +11,12 @@ import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
 
 export function ProfileClient({ school }: { school: SchoolProfile }) {
-  const { persona, toggleCompare, isCompared } = useAppContext();
+  const { persona, compareList, toggleCompare, isCompared } = useAppContext();
   const isIndep = school.sector === "independent";
   const compared = isCompared(school.urn);
+  const compareFull = !compared && compareList.length >= 4;
+  const hasRealWebsite =
+    Boolean(school.websiteUrl) && !school.websiteUrl!.includes(".example.");
 
   const activeWeights =
     persona === "teacher"
@@ -123,9 +126,11 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
               <button
                 type="button"
                 className={`btn btn-sm ${compared ? "btn-primary" : ""}`}
+                disabled={compareFull}
+                style={compareFull ? { opacity: 0.55, cursor: "not-allowed" } : undefined}
                 onClick={() => toggleCompare(school.urn, school.name)}
               >
-                {compared ? "✓ In Compare Tray" : "+ Add to Compare"}
+                {compared ? "✓ In Compare Tray" : compareFull ? "Compare Full (4/4)" : "+ Add to Compare"}
               </button>
             </div>
           </div>
@@ -142,9 +147,9 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
             fontSize: 12.5,
           }}
         >
-          {school.websiteUrl && (
+          {hasRealWebsite && (
             <a
-              href={school.websiteUrl}
+              href={school.websiteUrl!}
               target="_blank"
               rel="noreferrer"
               className="btn btn-soft btn-sm"
