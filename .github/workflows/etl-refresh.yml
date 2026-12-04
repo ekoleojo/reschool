@@ -1,0 +1,36 @@
+name: Daily UK Gov Data Refresh & Cloud Run Deploy
+
+on:
+  schedule:
+    # Run daily at 05:30 UTC (after DfE GIAS overnight extract)
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+jobs:
+  refresh-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run ETL Pipeline & Recompute Scores
+        run: |
+          mkdir -p raw data
+          # Download latest public GIAS daily CSV when running in production:
+          # DATE_STR=$(date +%Y%m%d)
+          # curl -fsSL "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata${DATE_STR}.csv" -o raw/edubasealldata.csv
+          # python3 etl/run_pipeline.py --mode csv --gias-csv raw/edubasealldata.csv --emit-changed data/changed_urns.json
+          python3 etl/run_pipeline.py --mode seed
+
+      # Uncomment after configuring GCP Workload Identity Federation secrets:
+      # - uses: google-github-actions/auth@v2
+      #   with:
+      #     workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+      #     service_account: ${{ secrets.GCP_SA_EMAIL }}
+      # - name: Deploy updated SQLite snapshot to Cloud Run (europe-west1)
+      #   env:
+      #     PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      #   run: bash deploy/cloudrun-deploy.sh

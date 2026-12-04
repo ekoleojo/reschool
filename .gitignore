@@ -1,0 +1,19 @@
+# Dependencies & Next.js build output
+web/node_modules/
+web/.next/
+web/out/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local raw UK Gov CSV downloads & generated artifacts
+raw/
+data/*.sqlite-wal
+data/*.sqlite-shm
+data/changed_urns.json
+
+# Environment & OS
+.env*
+.DS_Store

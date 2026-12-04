@@ -1,0 +1,810 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  computeCompositeScore,
+  ENGLAND_BENCHMARKS,
+  PILLAR_METADATA,
+  RANKING_PRESETS,
+} from "@/lib/scoring";
+import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
+import { useAppContext } from "./CompareContext";
+import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
+
+interface ExplorerClientProps {
+  initialSchools: SchoolSummary[];
+  regions: string[];
+}
+
+export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps) {
+  const { persona, toggleCompare, isCompared } = useAppContext();
+
+  const [schools, setSchools] = useState<SchoolSummary[]>(initialSchools);
+  const [resolvedPc, setResolvedPc] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  // Filters
+  const [query, setQuery] = useState("");
+  const [postcode, setPostcode] = useState("");
+  const [radius, setRadius] = useState("15");
+  const [sector, setSector] = useState<"all" | "state" | "independent">("all");
+  const [region, setRegion] = useState("all");
+  const [excludeSelective, setExcludeSelective] = useState(false);
+  const [sixthFormOnly, setSixthFormOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
+
+  // Ranking weights: null override follows global persona default automatically
+  const [showWeights, setShowWeights] = useState(true);
+  const [presetOverride, setPresetOverride] = useState<PresetKey | null>(null);
+  const [customWeights, setCustomWeights] = useState<WeightConfig | null>(null);
+  const [auditUrn, setAuditUrn] = useState<string | null>(null);
+
+  const activePreset: PresetKey =
+    presetOverride ?? (persona === "teacher" ? "teacher_health" : "parent_balanced");
+
+  const weights: WeightConfig = useMemo(() => {
+    if (activePreset === "custom" && customWeights) return customWeights;
+    if (activePreset !== "custom") return RANKING_PRESETS[activePreset].weights;
+    return RANKING_PRESETS.parent_balanced.weights;
+  }, [activePreset, customWeights]);
+
+  // Fetch filtered schools from /api/schools when query/postcode/filters change
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const hasActiveServerFilter =
+        query.trim() !== "" ||
+        postcode.trim() !== "" ||
+        sector !== "all" ||
+        region !== "all" ||
+        excludeSelective ||
+        sixthFormOnly;
+
+      if (!hasActiveServerFilter) {
+        setSchools(initialSchools);
+        setResolvedPc(null);
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const sp = new URLSearchParams();
+        if (query.trim()) sp.set("q", query.trim());
+        if (postcode.trim()) {
+          sp.set("postcode", postcode.trim());
+          sp.set("radius", radius);
+        }
+        if (sector !== "all") sp.set("sector", sector);
+        if (region !== "all") sp.set("region", region);
+        if (excludeSelective) sp.set("excludeSelective", "true");
+        if (sixthFormOnly) sp.set("sixthFormOnly", "true");
+
+        const res = await fetch(`/api/schools?${sp.toString()}`, {
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setSchools(data.schools ?? []);
+          setResolvedPc(data.resolvedPostcode ? data.resolvedPostcode.postcode : null);
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          console.error("Search fetch failed:", err);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, postcode, radius, sector, region, excludeSelective, sixthFormOnly, initialSchools]);
+
+  // Client-side instant weighted scoring & sorting (zero server CPU when dragging sliders!)
+  const rankedSchools = useMemo(() => {
+    const computed = schools.map((school) => ({
+      school,
+      calc: computeCompositeScore(school, weights),
+      rank: null as number | null,
+    }));
+
+    computed.sort((a, b) => {
+      if (a.calc.isRanked && !b.calc.isRanked) return -1;
+      if (!a.calc.isRanked && b.calc.isRanked) return 1;
+      if (a.calc.isRanked && b.calc.isRanked) {
+        return (b.calc.score ?? 0) - (a.calc.score ?? 0);
+      }
+      return (a.school.distanceMiles ?? 999) - (b.school.distanceMiles ?? 999);
+    });
+
+    let rankNum = 0;
+    for (const item of computed) {
+      if (item.calc.isRanked) {
+        rankNum += 1;
+        item.rank = rankNum;
+      }
+    }
+    return computed;
+  }, [schools, weights]);
+
+  const totalWeight =
+    weights.p1 + weights.p2 + weights.p3 + weights.p4 + weights.p5 + weights.p6;
+
+  const applyPreset = (key: Exclude<PresetKey, "custom">) => {
+    if (
+      (persona === "parent" && key === "parent_balanced") ||
+      (persona === "teacher" && key === "teacher_health")
+    ) {
+      setPresetOverride(null);
+    } else {
+      setPresetOverride(key);
+    }
+    setCustomWeights(null);
+  };
+
+  const handleSlider = (key: keyof WeightConfig, value: number) => {
+    setPresetOverride("custom");
+    setCustomWeights({ ...weights, [key]: value });
+  };
+
+  return (
+    <div className="stack-lg">
+      {/* HERO */}
+      <section className="hero-section">
+        <div>
+          <h1 className="hero-title">
+            {persona === "parent"
+              ? "Review England secondary schools before admission"
+              : "Evaluate England secondary schools before recruitment"}
+          </h1>
+          <p className="hero-lead">
+            {persona === "parent"
+              ? "Aggregated by URN across DfE Attainment 8, A-Level, Admissions oversubscription, Attendance, Ofsted Report Cards, and ISI independent profiles."
+              : "Inspect pupil-to-teacher ratios, mean salaries, supply-spend churn signals, behaviour climate, revenue reserves, and Ofsted Report Cards before applying."}
+          </p>
+        </div>
+        <div className="segmented" role="group" aria-label="View layout">
+          <button
+            id="view-mode-list"
+            type="button"
+            onClick={() => setViewMode("list")}
+            className={`seg-btn ${viewMode === "list" ? "active" : ""}`}
+          >
+            Ranked List
+          </button>
+          <button
+            id="view-mode-map"
+            type="button"
+            onClick={() => setViewMode("map")}
+            className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
+          >
+            Geo Plot Map
+          </button>
+        </div>
+      </section>
+
+      {/* SEARCH & FILTER BAR */}
+      <section className="panel" aria-label="Search and filter schools">
+        <div className="filter-grid">
+          <input
+            id="search-query"
+            type="text"
+            className="input"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by school name, URN (e.g. 138421), trust, or town..."
+          />
+          <input
+            id="search-postcode"
+            type="text"
+            className="input"
+            value={postcode}
+            onChange={(e) => setPostcode(e.target.value)}
+            placeholder="UK Postcode (e.g. CR0, M1, B1)"
+          />
+          <select
+            id="search-radius"
+            className="select"
+            value={radius}
+            onChange={(e) => setRadius(e.target.value)}
+            aria-label="Search radius in miles"
+          >
+            <option value="5">Within 5 miles</option>
+            <option value="15">Within 15 miles</option>
+            <option value="30">Within 30 miles</option>
+            <option value="60">Within 60 miles</option>
+          </select>
+          <select
+            id="filter-region"
+            className="select"
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+            aria-label="Filter by England region"
+          >
+            <option value="all">All England Regions</option>
+            {regions.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="filter-row-bottom">
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+            <div className="segmented" role="group" aria-label="Sector filter">
+              {(["all", "state", "independent"] as const).map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => setSector(sec)}
+                  className={`seg-btn ${sector === sec ? "active" : ""}`}
+                >
+                  {sec === "all"
+                    ? "All Sectors"
+                    : sec === "state"
+                      ? "State-Funded"
+                      : "Independent"}
+                </button>
+              ))}
+            </div>
+
+            <div className="checkbox-group">
+              <label className="checkbox-label">
+                <input
+                  id="filter-exclude-selective"
+                  type="checkbox"
+                  checked={excludeSelective}
+                  onChange={(e) => setExcludeSelective(e.target.checked)}
+                />
+                Exclude Selective / Grammar
+              </label>
+              <label className="checkbox-label">
+                <input
+                  id="filter-sixth-form"
+                  type="checkbox"
+                  checked={sixthFormOnly}
+                  onChange={(e) => setSixthFormOnly(e.target.checked)}
+                />
+                Has Sixth Form (11–18)
+              </label>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => setShowWeights((v) => !v)}
+          >
+            {showWeights ? "Hide Ranking Weights" : "Customise Ranking Weights"}
+          </button>
+        </div>
+      </section>
+
+      {/* CUSTOM WEIGHTED RANKER */}
+      {showWeights && (
+        <section className="panel" aria-label="Custom weighted ranking controls">
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>
+                Build Your Own Ranking
+              </h2>
+              <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--ink-muted)" }}>
+                Missing pillars re-normalise automatically; schools below 60% active-weight
+                coverage display as Unranked Partial Profiles.
+              </p>
+            </div>
+            <div className="preset-strip">
+              {(
+                Object.keys(RANKING_PRESETS) as Array<Exclude<PresetKey, "custom">>
+              ).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => applyPreset(key)}
+                  className={`preset-chip ${activePreset === key ? "active" : ""}`}
+                >
+                  {RANKING_PRESETS[key].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="slider-grid">
+            {PILLAR_METADATA.map((meta) => {
+              const raw = weights[meta.key];
+              const pct = totalWeight > 0 ? Math.round((raw / totalWeight) * 100) : 0;
+              return (
+                <div key={meta.key} className="slider-item">
+                  <div className="slider-head">
+                    <span style={{ fontWeight: 600 }}>
+                      <span
+                        className="slider-dot"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                      {meta.short}
+                    </span>
+                    <span className="mono" style={{ color: "var(--ink-secondary)" }}>
+                      {pct}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    step={5}
+                    value={raw}
+                    aria-label={`${meta.label} weight`}
+                    onChange={(e) => handleSlider(meta.key, Number(e.target.value))}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* PROGRESS 8 2025/26 NATIONAL PAUSE CALLOUT */}
+      <div className="callout callout-info">
+        <strong>2025/26 DfE Accountability Note:</strong> Progress 8 cannot be calculated
+        nationally for 2024/25 or 2025/26 GCSE cohorts (2020–21 primary KS2 SATs were
+        cancelled). Rankings use 2025/26 Attainment 8, English &amp; Maths 5+, EBacc, and{" "}
+        <strong>Statistically Similar Peer Benchmarks</strong> alongside each school&apos;s
+        last published 2023/24 Progress 8.
+      </div>
+
+      {/* RESULTS META */}
+      <div className="results-meta">
+        <span>
+          {loading ? (
+            "Updating results…"
+          ) : (
+            <>
+              Showing <strong>{rankedSchools.length}</strong> England secondary schools
+              {resolvedPc ? ` within ${radius} miles of ${resolvedPc}` : ""}
+            </>
+          )}
+        </span>
+        <span>
+          Preset:{" "}
+          <strong>
+            {activePreset === "custom"
+              ? "Custom Weights"
+              : RANKING_PRESETS[activePreset].label}
+          </strong>{" "}
+          · Showing{" "}
+          <strong>
+            {persona === "parent" ? "Parent Admission KPIs" : "Teacher Recruitment KPIs"}
+          </strong>
+        </span>
+      </div>
+
+      {/* MAP VIEW OR RANKED CARDS */}
+      {viewMode === "map" ? (
+        <EnglandGeoPlot rankedSchools={rankedSchools} />
+      ) : (
+        <section className="stack-md" aria-label="Ranked school results">
+          {rankedSchools.length === 0 ? (
+            <div className="panel" style={{ textAlign: "center", padding: "36px 20px" }}>
+              <p style={{ margin: 0, fontWeight: 600 }}>
+                No schools match your current filters.
+              </p>
+              <p style={{ margin: "6px 0 14px", fontSize: 13, color: "var(--ink-muted)" }}>
+                Try widening your postcode radius, clearing search text, or switching to All
+                Sectors.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setQuery("");
+                  setPostcode("");
+                  setSector("all");
+                  setRegion("all");
+                  setExcludeSelective(false);
+                  setSixthFormOnly(false);
+                }}
+              >
+                Reset All Filters
+              </button>
+            </div>
+          ) : (
+            rankedSchools.map(({ school, calc, rank }) => {
+              const compared = isCompared(school.urn);
+              const isAuditOpen = auditUrn === school.urn;
+
+              const kpis =
+                persona === "parent"
+                  ? [
+                      {
+                        label: "Attainment 8 (25/26)",
+                        val:
+                          school.ks4?.attainment8 != null
+                            ? `${school.ks4.attainment8.toFixed(1)}${school.ks4.igcseCaveat ? " *" : ""}`
+                            : "N/A",
+                        sub: school.ks4?.igcseCaveat
+                          ? "IGCSEs excluded by DfE"
+                          : `Eng avg: ${ENGLAND_BENCHMARKS.attainment8}`,
+                        tone: "",
+                      },
+                      {
+                        label: "Eng & Maths 5+ / A-Level",
+                        val:
+                          school.ks4?.engMaths5Plus != null
+                            ? `${school.ks4.engMaths5Plus}%${school.ks4.igcseCaveat ? " *" : ""}`
+                            : "N/A",
+                        sub: school.ks5?.alevelAvgGrade
+                          ? `A-Level avg: ${school.ks5.alevelAvgGrade} (${school.ks5.alevelAps})`
+                          : "11–16 (No 6th Form)",
+                        tone: "",
+                      },
+                      {
+                        label: "1st-Pref Offer Rate",
+                        val:
+                          school.admissions?.firstPrefOfferPct != null
+                            ? `${school.admissions.firstPrefOfferPct}%`
+                            : "Independent",
+                        sub: school.admissions?.oversubscriptionRatio
+                          ? `Oversub ratio: ${school.admissions.oversubscriptionRatio}×`
+                          : "Direct entry",
+                        tone: "",
+                      },
+                      {
+                        label: "Attendance / Parent View",
+                        val:
+                          school.attendance?.overallAttendancePct != null
+                            ? `${school.attendance.overallAttendancePct}%`
+                            : "Not published",
+                        sub:
+                          school.parentView?.recommendPct != null
+                            ? `${school.parentView.recommendPct}% recommend (${school.parentView.responses})`
+                            : "State-only dataset",
+                        tone: "",
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Pupil : Teacher Ratio",
+                        val:
+                          school.workforce?.pupilTeacherRatio != null
+                            ? `${school.workforce.pupilTeacherRatio} : 1`
+                            : "Not published",
+                        sub: school.workforce
+                          ? `Eng avg: ${ENGLAND_BENCHMARKS.pupilTeacherRatio} : 1`
+                          : "State-only census",
+                        tone: "",
+                      },
+                      {
+                        label: "Mean Teacher Salary",
+                        val:
+                          school.workforce?.meanTeacherSalary != null
+                            ? `£${(school.workforce.meanTeacherSalary / 1000).toFixed(1)}k`
+                            : "Not published",
+                        sub: school.workforce?.regionalPayBand ?? "Independent pay scale",
+                        tone: "",
+                      },
+                      {
+                        label: "Supply Spend / Pupil",
+                        val:
+                          school.finance?.supplySpendPerPupil != null
+                            ? `£${school.finance.supplySpendPerPupil}`
+                            : "Not published",
+                        sub:
+                          school.finance?.supplySpendPerPupil != null
+                            ? school.finance.supplySpendPerPupil > 200
+                              ? "Elevated cover churn"
+                              : "Stable staffing"
+                            : "FBIT state-only",
+                        tone:
+                          school.finance?.supplySpendPerPupil != null &&
+                          school.finance.supplySpendPerPupil > 200
+                            ? "warn"
+                            : "good",
+                      },
+                      {
+                        label: "Suspensions / Vacancies",
+                        val:
+                          school.attendance?.suspensionRate != null
+                            ? `${school.attendance.suspensionRate}%`
+                            : "Not published",
+                        sub:
+                          school.workforce != null
+                            ? `${school.workforce.liveVacanciesCount} live Teaching Vacancies`
+                            : "Check school website",
+                        tone:
+                          school.attendance?.suspensionRate != null &&
+                          school.attendance.suspensionRate > 20
+                            ? "warn"
+                            : "",
+                      },
+                    ];
+
+              return (
+                <article key={school.urn} className="school-card">
+                  <div className="school-card-top">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="school-title-row">
+                        {rank ? (
+                          <span className="rank-num mono">#{rank}</span>
+                        ) : (
+                          <span className="pill pill-warning">Partial Profile · Unranked</span>
+                        )}
+                        <Link href={`/school/${school.slug}`} className="school-name">
+                          {school.name}
+                        </Link>
+                        <span className="mono" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                          URN {school.urn}
+                        </span>
+                      </div>
+
+                      <p className="school-subline">
+                        {school.schoolType} · {school.admissionsPolicy} · {school.gender} (
+                        {school.ageLow}–{school.ageHigh}) · {school.laName}, {school.region}
+                        {school.distanceMiles !== null ? ` · ${school.distanceMiles} mi` : ""}
+                      </p>
+
+                      <div className="badge-row">
+                        <InspectionBadge ofsted={school.ofsted} />
+                        <ContextualDeltaBadge delta={school.scores.contextualDeltaA8} />
+                        {school.sector === "independent" && (
+                          <span className="pill pill-neutral">Independent</span>
+                        )}
+                        {school.predecessorUrn && (
+                          <span className="pill pill-neutral">
+                            URN Lineage ({school.predecessorUrn})
+                          </span>
+                        )}
+                        {school.ks4?.igcseCaveat && (
+                          <span className="pill pill-warning">IGCSE Caveat on KS4</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="score-column">
+                      <div style={{ textAlign: "right" }}>
+                        <div className="score-figure mono">
+                          {calc.isRanked && calc.score !== null ? calc.score.toFixed(1) : "—"}
+                        </div>
+                        <div className="score-caption">
+                          {calc.isRanked
+                            ? `Score / 100 (${calc.coveragePct}% data)`
+                            : `${calc.coveragePct}% active weights`}
+                        </div>
+                      </div>
+                      <div className="card-actions">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setAuditUrn(isAuditOpen ? null : school.urn)}
+                        >
+                          {isAuditOpen ? "Hide Audit" : "Explain Score"}
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${compared ? "btn-primary" : ""}`}
+                          onClick={() => toggleCompare(school.urn, school.name)}
+                        >
+                          {compared ? "✓ Comparing" : "+ Compare"}
+                        </button>
+                        <Link href={`/school/${school.slug}`} className="btn btn-soft btn-sm">
+                          Profile →
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="kpi-strip">
+                    {kpis.map((k) => (
+                      <div key={k.label} className="kpi-cell">
+                        <div className="kpi-label">{k.label}</div>
+                        <div className={`kpi-val mono ${k.tone}`}>{k.val}</div>
+                        <div className="kpi-sub">{k.sub}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {isAuditOpen && (
+                    <div className="audit-drawer">
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          gap: 8,
+                          fontSize: 12.5,
+                        }}
+                      >
+                        <strong>
+                          Score Transparency Breakdown ({calc.coveragePct}% active weight
+                          covered)
+                        </strong>
+                        <span style={{ color: "var(--ink-secondary)" }}>
+                          {calc.isRanked
+                            ? `Weighted percentile average = ${calc.score?.toFixed(1)} / 100`
+                            : "Below 60% minimum completeness gate — withheld from composite rank"}
+                        </span>
+                      </div>
+
+                      <div className="audit-grid">
+                        {calc.breakdown.map((b) => (
+                          <div key={b.key} className="audit-pillar">
+                            <div style={{ display: "flex", justifyContent: "space-between" }}>
+                              <strong>{b.short}</strong>
+                              <span className="mono">
+                                {b.available && b.value !== null ? `${b.value}th pct` : "N/A"}
+                              </span>
+                            </div>
+                            <div className="bar-track">
+                              <div
+                                className="bar-fill"
+                                style={{
+                                  width: `${b.available && b.value !== null ? b.value : 0}%`,
+                                  backgroundColor: b.color,
+                                }}
+                              />
+                            </div>
+                            <span style={{ color: "var(--ink-muted)" }}>
+                              Effective weight: {b.effectiveWeight}%
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {school.scores.peerSummary && (
+                        <p style={{ margin: 0, fontSize: 12.5, color: "var(--ink-secondary)" }}>
+                          {school.scores.peerSummary}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Lightweight zero-API-cost SVG geographic plot of England filtered schools */
+function EnglandGeoPlot({
+  rankedSchools,
+}: {
+  rankedSchools: Array<{
+    school: SchoolSummary;
+    calc: ReturnType<typeof computeCompositeScore>;
+    rank: number | null;
+  }>;
+}) {
+  const geoSchools = rankedSchools.filter(
+    (item) => item.school.lat !== null && item.school.lng !== null
+  );
+
+  // Dynamic bounding box around active result set with sensible England defaults
+  const lats = geoSchools.map((g) => g.school.lat!);
+  const lngs = geoSchools.map((g) => g.school.lng!);
+  const minLat = lats.length > 1 ? Math.min(...lats) - 0.12 : 50.4;
+  const maxLat = lats.length > 1 ? Math.max(...lats) + 0.12 : 55.3;
+  const minLng = lngs.length > 1 ? Math.min(...lngs) - 0.25 : -3.8;
+  const maxLng = lngs.length > 1 ? Math.max(...lngs) + 0.25 : 0.8;
+
+  const project = (lat: number, lng: number) => {
+    const x = 44 + ((lng - minLng) / Math.max(maxLng - minLng, 0.05)) * 512;
+    const y = 390 - ((lat - minLat) / Math.max(maxLat - minLat, 0.05)) * 340;
+    return { x, y };
+  };
+
+  return (
+    <section className="map-split">
+      <div className="panel">
+        <div className="section-heading">
+          <span>Geographic Distribution ({geoSchools.length} plotted schools)</span>
+          <span style={{ fontSize: 12, color: "var(--ink-muted)", fontWeight: 500 }}>
+            Click any pin to open profile
+          </span>
+        </div>
+        <div className="map-svg-box">
+          <svg viewBox="0 0 600 430" style={{ width: "100%", height: "auto", display: "block" }}>
+            <line x1="40" y1="215" x2="560" y2="215" stroke="#d5dee6" strokeDasharray="4 4" />
+            <line x1="300" y1="30" x2="300" y2="400" stroke="#d5dee6" strokeDasharray="4 4" />
+            {geoSchools.map(({ school, calc, rank }) => {
+              const { x, y } = project(school.lat!, school.lng!);
+              const color = !calc.isRanked
+                ? "#a65f0e"
+                : (calc.score ?? 0) >= 75
+                  ? "#157355"
+                  : (calc.score ?? 0) >= 50
+                    ? "#153b5e"
+                    : "#b0322b";
+              return (
+                <a key={school.urn} href={`/school/${school.slug}`}>
+                  <g style={{ cursor: "pointer" }}>
+                    <circle cx={x} cy={y} r={14} fill={color} opacity={0.18} />
+                    <circle cx={x} cy={y} r={9} fill={color} stroke="#ffffff" strokeWidth={1.5} />
+                    <text
+                      x={x}
+                      y={y + 4}
+                      textAnchor="middle"
+                      fill="#ffffff"
+                      fontSize="10"
+                      fontWeight="700"
+                    >
+                      {rank ? rank : "P"}
+                    </text>
+                    <title>
+                      {school.name} (URN {school.urn}) —{" "}
+                      {calc.isRanked ? `Score ${calc.score}` : "Partial Profile"}
+                    </title>
+                  </g>
+                </a>
+              );
+            })}
+          </svg>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 14,
+            marginTop: 10,
+            fontSize: 12,
+            color: "var(--ink-muted)",
+          }}
+        >
+          <span>
+            <span className="slider-dot" style={{ background: "#157355" }} />
+            Score 75+
+          </span>
+          <span>
+            <span className="slider-dot" style={{ background: "#153b5e" }} />
+            Score 50–74
+          </span>
+          <span>
+            <span className="slider-dot" style={{ background: "#b0322b" }} />
+            Score &lt;50
+          </span>
+          <span>
+            <span className="slider-dot" style={{ background: "#a65f0e" }} />
+            Partial / Independent (P)
+          </span>
+        </div>
+      </div>
+
+      <div className="stack-md" style={{ maxHeight: 520, overflowY: "auto" }}>
+        {rankedSchools.map(({ school, calc, rank }) => (
+          <Link
+            key={school.urn}
+            href={`/school/${school.slug}`}
+            className="peer-row"
+            style={{ background: "var(--bg-surface)" }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                {rank ? `#${rank} ` : "Partial · "}
+                {school.name}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                URN {school.urn} · {school.laName} ({school.postcode})
+              </div>
+            </div>
+            <div className="mono" style={{ fontWeight: 700, fontSize: 15 }}>
+              {calc.isRanked && calc.score !== null ? calc.score.toFixed(1) : "—"}
+            </div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}

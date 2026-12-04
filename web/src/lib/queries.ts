@@ -1,0 +1,614 @@
+import { getDb } from "./db";
+import type {
+  AdmissionsHistoryPoint,
+  DataFreshnessItem,
+  EtlRunItem,
+  Ks4HistoryPoint,
+  OfstedArea,
+  OfstedSummary,
+  SchoolProfile,
+  SchoolSummary,
+  SimilarPeerCard,
+} from "./types";
+
+interface RawJoinedRow {
+  urn: string;
+  laestab: string | null;
+  name: string;
+  slug: string;
+  status: string;
+  phase: string;
+  sector: "state" | "independent";
+  school_type: string;
+  admissions_policy: string;
+  gender: string;
+  age_low: number;
+  age_high: number;
+  has_sixth_form: number;
+  trust_name: string | null;
+  headteacher: string | null;
+  capacity: number | null;
+  roll: number | null;
+  website_url: string | null;
+  town: string | null;
+  la_name: string;
+  region: string;
+  postcode: string;
+  lat: number | null;
+  lng: number | null;
+  inspectorate: "Ofsted" | "ISI";
+  predecessor_urn: string | null;
+  predecessor_date: string | null;
+  lineage_note: string | null;
+  // Ofsted
+  inspection_number: string | null;
+  inspection_date: string | null;
+  ofsted_inspectorate: "Ofsted" | "ISI" | null;
+  framework_version: "report_card_2025" | "legacy_eif" | "isi_2023" | null;
+  legacy_overall_grade: string | null;
+  report_card_json: string | null;
+  safeguarding_met: number | null;
+  report_url: string | null;
+  // KS4 latest
+  ks4_year: string | null;
+  ks4_stage: string | null;
+  ks4_cohort: number | null;
+  attainment_8: number | null;
+  eng_maths_5_plus: number | null;
+  eng_maths_4_plus: number | null;
+  ebacc_entry_pct: number | null;
+  ebacc_aps: number | null;
+  disadv_a8: number | null;
+  non_disadv_a8: number | null;
+  sen_a8: number | null;
+  igcse_caveat: number | null;
+  // Historical Progress 8 (last published, e.g. 2023/24)
+  p8_latest: number | null;
+  p8_year: string | null;
+  // KS5
+  ks5_year: string | null;
+  ks5_cohort: number | null;
+  alevel_aps: number | null;
+  alevel_avg_grade: string | null;
+  aab_facilitating_pct: number | null;
+  academic_va: number | null;
+  // Destinations
+  ks4_sustained_pct: number | null;
+  he_pct: number | null;
+  russell_group_pct: number | null;
+  oxbridge_pct: number | null;
+  // Admissions latest
+  adm_year: number | null;
+  pan: number | null;
+  first_pref_apps: number | null;
+  total_apps: number | null;
+  offers_made: number | null;
+  first_pref_offer_pct: number | null;
+  oversubscription_ratio: number | null;
+  appeals_lodged: number | null;
+  appeals_successful: number | null;
+  // Attendance
+  att_year: string | null;
+  overall_attendance_pct: number | null;
+  persistent_absence_pct: number | null;
+  suspension_rate: number | null;
+  permanent_exclusion_rate: number | null;
+  // Demographics
+  fsm6_pct: number | null;
+  eal_pct: number | null;
+  sen_support_pct: number | null;
+  ehcp_pct: number | null;
+  idaci_score: number | null;
+  // Parent View
+  pv_responses: number | null;
+  recommend_pct: number | null;
+  happy_safe_pct: number | null;
+  bullying_handled_pct: number | null;
+  send_support_pct: number | null;
+  // Workforce
+  pupil_teacher_ratio: number | null;
+  mean_teacher_salary: number | null;
+  regional_pay_band: string | null;
+  qts_pct: number | null;
+  avg_sick_days: number | null;
+  turnover_pct: number | null;
+  live_vacancies_count: number | null;
+  // Finance
+  income_per_pupil: number | null;
+  expenditure_per_pupil: number | null;
+  teaching_spend_pct: number | null;
+  supply_spend_per_pupil: number | null;
+  in_year_balance_gbp: number | null;
+  revenue_reserve_gbp: number | null;
+  // Scores
+  p1_academic: number | null;
+  p2_sixthform_dest: number | null;
+  p3_attendance_behav: number | null;
+  p4_inclusion: number | null;
+  p5_parent_view: number | null;
+  p6_workforce_finance: number | null;
+  contextual_delta_a8: number | null;
+  similar_peer_median_a8: number | null;
+  similar_peers_json: string | null;
+  peer_summary: string | null;
+}
+
+const BASE_SELECT = `
+  SELECT
+    s.urn, s.laestab, s.name, s.slug, s.status, s.phase, s.sector,
+    s.school_type, s.admissions_policy, s.gender, s.age_low, s.age_high,
+    s.has_sixth_form, s.trust_name, s.headteacher, s.capacity, s.roll,
+    s.website_url, s.town, s.la_name, s.region, s.postcode, s.lat, s.lng, s.inspectorate,
+
+    lin.predecessor_urn, lin.link_date AS predecessor_date, lin.note AS lineage_note,
+
+    o.inspection_number, o.inspection_date, o.inspectorate AS ofsted_inspectorate,
+    o.framework_version, o.legacy_overall_grade, o.report_card_json,
+    o.safeguarding_met, o.report_url,
+
+    k4.academic_year AS ks4_year, k4.release_stage AS ks4_stage, k4.cohort_size AS ks4_cohort,
+    k4.attainment_8, k4.eng_maths_5_plus, k4.eng_maths_4_plus, k4.ebacc_entry_pct,
+    k4.ebacc_aps, k4.disadv_a8, k4.non_disadv_a8, k4.sen_a8, k4.igcse_caveat,
+
+    p8h.progress_8 AS p8_latest, p8h.academic_year AS p8_year,
+
+    k5.academic_year AS ks5_year, k5.cohort_size AS ks5_cohort, k5.alevel_aps,
+    k5.alevel_avg_grade, k5.aab_facilitating_pct, k5.academic_va,
+
+    d4.sustained_overall_pct AS ks4_sustained_pct,
+    d5.he_pct, d5.russell_group_pct, d5.oxbridge_pct,
+
+    adm.entry_year AS adm_year, adm.pan, adm.first_pref_apps, adm.total_apps,
+    adm.offers_made, adm.first_pref_offer_pct, adm.oversubscription_ratio,
+    adm.appeals_lodged, adm.appeals_successful,
+
+    att.academic_year AS att_year, att.overall_attendance_pct, att.persistent_absence_pct,
+    att.suspension_rate, att.permanent_exclusion_rate,
+
+    dem.fsm6_pct, dem.eal_pct, dem.sen_support_pct, dem.ehcp_pct, dem.idaci_score,
+
+    pv.responses AS pv_responses, pv.recommend_pct, pv.happy_safe_pct,
+    pv.bullying_handled_pct, pv.send_support_pct,
+
+    wf.pupil_teacher_ratio, wf.mean_teacher_salary, wf.regional_pay_band,
+    wf.qts_pct, wf.avg_sick_days, wf.turnover_pct, wf.live_vacancies_count,
+
+    fin.income_per_pupil, fin.expenditure_per_pupil, fin.teaching_spend_pct,
+    fin.supply_spend_per_pupil, fin.in_year_balance_gbp, fin.revenue_reserve_gbp,
+
+    sc.p1_academic, sc.p2_sixthform_dest, sc.p3_attendance_behav,
+    sc.p4_inclusion, sc.p5_parent_view, sc.p6_workforce_finance,
+    sc.contextual_delta_a8, sc.similar_peer_median_a8, sc.similar_peers_json, sc.peer_summary
+
+  FROM schools s
+  LEFT JOIN school_lineage lin ON lin.urn = s.urn AND lin.link_type = 'Predecessor'
+  LEFT JOIN ofsted_records o ON o.urn = s.urn AND o.is_latest = 1
+  LEFT JOIN ks4_performance k4 ON k4.urn = s.urn
+    AND k4.academic_year = (SELECT MAX(academic_year) FROM ks4_performance WHERE urn = s.urn)
+  LEFT JOIN ks4_performance p8h ON p8h.urn = s.urn
+    AND p8h.academic_year = (SELECT MAX(academic_year) FROM ks4_performance WHERE urn = s.urn AND progress_8 IS NOT NULL)
+  LEFT JOIN ks5_performance k5 ON k5.urn = s.urn
+    AND k5.academic_year = (SELECT MAX(academic_year) FROM ks5_performance WHERE urn = s.urn)
+  LEFT JOIN destinations d4 ON d4.urn = s.urn AND d4.stage = 'ks4'
+    AND d4.academic_year = (SELECT MAX(academic_year) FROM destinations WHERE urn = s.urn AND stage = 'ks4')
+  LEFT JOIN destinations d5 ON d5.urn = s.urn AND d5.stage = 'ks5'
+    AND d5.academic_year = (SELECT MAX(academic_year) FROM destinations WHERE urn = s.urn AND stage = 'ks5')
+  LEFT JOIN admissions adm ON adm.urn = s.urn
+    AND adm.entry_year = (SELECT MAX(entry_year) FROM admissions WHERE urn = s.urn)
+  LEFT JOIN attendance_exclusions att ON att.urn = s.urn
+    AND att.academic_year = (SELECT MAX(academic_year) FROM attendance_exclusions WHERE urn = s.urn)
+  LEFT JOIN demographics dem ON dem.urn = s.urn
+    AND dem.academic_year = (SELECT MAX(academic_year) FROM demographics WHERE urn = s.urn)
+  LEFT JOIN parent_view pv ON pv.urn = s.urn
+    AND pv.snapshot_date = (SELECT MAX(snapshot_date) FROM parent_view WHERE urn = s.urn)
+  LEFT JOIN workforce wf ON wf.urn = s.urn
+    AND wf.academic_year = (SELECT MAX(academic_year) FROM workforce WHERE urn = s.urn)
+  LEFT JOIN finance fin ON fin.urn = s.urn
+    AND fin.financial_year = (SELECT MAX(financial_year) FROM finance WHERE urn = s.urn)
+  LEFT JOIN school_scores sc ON sc.urn = s.urn
+`;
+
+function parseOfsted(row: RawJoinedRow): OfstedSummary | null {
+  if (!row.inspection_number || !row.framework_version) return null;
+  let reportCardAreas: OfstedArea[] | null = null;
+  let legacySubJudgements: string[] | null = null;
+  let isiSummary: string | null = null;
+
+  if (row.report_card_json) {
+    try {
+      const parsed = JSON.parse(row.report_card_json);
+      if (row.framework_version === "report_card_2025" && Array.isArray(parsed)) {
+        reportCardAreas = parsed as OfstedArea[];
+      } else if (row.framework_version === "legacy_eif" && Array.isArray(parsed)) {
+        legacySubJudgements = parsed as string[];
+      } else if (row.framework_version === "isi_2023" && parsed && typeof parsed === "object") {
+        isiSummary = parsed.summary ?? null;
+      }
+    } catch {
+      // Ignore malformed JSON gracefully
+    }
+  }
+
+  return {
+    inspectionNumber: row.inspection_number,
+    inspectionDate: row.inspection_date ?? "",
+    inspectorate: row.ofsted_inspectorate ?? row.inspectorate,
+    frameworkVersion: row.framework_version,
+    legacyOverallGrade: row.legacy_overall_grade,
+    reportCardAreas,
+    legacySubJudgements,
+    isiSummary,
+    safeguardingMet: row.safeguarding_met !== 0,
+    reportUrl:
+      row.report_url ??
+      (row.inspectorate === "ISI"
+        ? "https://www.isi.net/reports/"
+        : `https://reports.ofsted.gov.uk/provider/23/${row.urn}`),
+  };
+}
+
+function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null): SchoolSummary {
+  return {
+    urn: row.urn,
+    laestab: row.laestab,
+    name: row.name,
+    slug: row.slug,
+    status: row.status,
+    phase: row.phase,
+    sector: row.sector,
+    schoolType: row.school_type,
+    admissionsPolicy: row.admissions_policy,
+    gender: row.gender,
+    ageLow: row.age_low,
+    ageHigh: row.age_high,
+    hasSixthForm: Boolean(row.has_sixth_form),
+    trustName: row.trust_name,
+    headteacher: row.headteacher,
+    capacity: row.capacity,
+    roll: row.roll,
+    websiteUrl: row.website_url,
+    town: row.town,
+    laName: row.la_name,
+    region: row.region,
+    postcode: row.postcode,
+    lat: row.lat,
+    lng: row.lng,
+    distanceMiles,
+    inspectorate: row.inspectorate,
+    predecessorUrn: row.predecessor_urn,
+    predecessorDate: row.predecessor_date,
+    ofsted: parseOfsted(row),
+    ks4: row.ks4_year
+      ? {
+          academicYear: row.ks4_year,
+          releaseStage: row.ks4_stage ?? "provisional",
+          cohortSize: row.ks4_cohort,
+          attainment8: row.attainment_8,
+          progress8Latest: row.p8_latest,
+          progress8Year: row.p8_year,
+          engMaths5Plus: row.eng_maths_5_plus,
+          engMaths4Plus: row.eng_maths_4_plus,
+          ebaccEntryPct: row.ebacc_entry_pct,
+          ebaccAps: row.ebacc_aps,
+          disadvA8: row.disadv_a8,
+          nonDisadvA8: row.non_disadv_a8,
+          senA8: row.sen_a8,
+          igcseCaveat: Boolean(row.igcse_caveat),
+        }
+      : null,
+    ks5: row.ks5_year
+      ? {
+          academicYear: row.ks5_year,
+          cohortSize: row.ks5_cohort,
+          alevelAps: row.alevel_aps,
+          alevelAvgGrade: row.alevel_avg_grade,
+          aabFacilitatingPct: row.aab_facilitating_pct,
+          academicVa: row.academic_va,
+        }
+      : null,
+    destinations:
+      row.ks4_sustained_pct !== null || row.he_pct !== null
+        ? {
+            ks4SustainedPct: row.ks4_sustained_pct,
+            hePct: row.he_pct,
+            russellGroupPct: row.russell_group_pct,
+            oxbridgePct: row.oxbridge_pct,
+          }
+        : null,
+    admissions: row.adm_year
+      ? {
+          entryYear: row.adm_year,
+          pan: row.pan,
+          firstPrefApps: row.first_pref_apps,
+          totalApps: row.total_apps,
+          offersMade: row.offers_made,
+          firstPrefOfferPct: row.first_pref_offer_pct,
+          oversubscriptionRatio: row.oversubscription_ratio,
+          appealsLodged: row.appeals_lodged,
+          appealsSuccessful: row.appeals_successful,
+        }
+      : null,
+    attendance: row.att_year
+      ? {
+          academicYear: row.att_year,
+          overallAttendancePct: row.overall_attendance_pct,
+          persistentAbsencePct: row.persistent_absence_pct,
+          suspensionRate: row.suspension_rate,
+          permanentExclusionRate: row.permanent_exclusion_rate,
+        }
+      : null,
+    demographics:
+      row.fsm6_pct !== null
+        ? {
+            fsm6Pct: row.fsm6_pct,
+            ealPct: row.eal_pct,
+            senSupportPct: row.sen_support_pct,
+            ehcpPct: row.ehcp_pct,
+            idaciScore: row.idaci_score,
+          }
+        : null,
+    parentView:
+      row.pv_responses !== null
+        ? {
+            responses: row.pv_responses,
+            recommendPct: row.recommend_pct,
+            happySafePct: row.happy_safe_pct,
+            bullyingHandledPct: row.bullying_handled_pct,
+            sendSupportPct: row.send_support_pct,
+          }
+        : null,
+    workforce:
+      row.pupil_teacher_ratio !== null
+        ? {
+            pupilTeacherRatio: row.pupil_teacher_ratio,
+            meanTeacherSalary: row.mean_teacher_salary,
+            regionalPayBand: row.regional_pay_band,
+            qtsPct: row.qts_pct,
+            avgSickDays: row.avg_sick_days,
+            turnoverPct: row.turnover_pct,
+            liveVacanciesCount: row.live_vacancies_count ?? 0,
+          }
+        : null,
+    finance:
+      row.income_per_pupil !== null
+        ? {
+            incomePerPupil: row.income_per_pupil,
+            expenditurePerPupil: row.expenditure_per_pupil,
+            teachingSpendPct: row.teaching_spend_pct,
+            supplySpendPerPupil: row.supply_spend_per_pupil,
+            inYearBalanceGbp: row.in_year_balance_gbp,
+            revenueReserveGbp: row.revenue_reserve_gbp,
+          }
+        : null,
+    scores: {
+      p1: row.p1_academic,
+      p2: row.p2_sixthform_dest,
+      p3: row.p3_attendance_behav,
+      p4: row.p4_inclusion,
+      p5: row.p5_parent_view,
+      p6: row.p6_workforce_finance,
+      contextualDeltaA8: row.contextual_delta_a8,
+      similarPeerMedianA8: row.similar_peer_median_a8,
+      peerSummary: row.peer_summary,
+    },
+  };
+}
+
+function haversineMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 3958.8; // Earth radius in miles
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(a)) * 10) / 10;
+}
+
+export interface SearchParams {
+  q?: string;
+  postcode?: string;
+  radiusMiles?: number;
+  sector?: "all" | "state" | "independent";
+  region?: string;
+  excludeSelective?: boolean;
+  sixthFormOnly?: boolean;
+}
+
+export function lookupPostcode(raw: string): { postcode: string; lat: number; lng: number; laName: string | null } | null {
+  const db = getDb();
+  const norm = raw.replace(/\s+/g, "").toUpperCase();
+  if (!norm) return null;
+
+  const exact = db
+    .prepare("SELECT postcode, lat, lng, la_name FROM postcodes WHERE postcode_norm = ? LIMIT 1")
+    .get(norm) as { postcode: string; lat: number; lng: number; la_name: string | null } | undefined;
+  if (exact) return { postcode: exact.postcode, lat: exact.lat, lng: exact.lng, laName: exact.la_name };
+
+  // Fallback to outcode prefix (e.g. 'CR05PL' -> 'CR0')
+  const outcodeMatch = raw.trim().toUpperCase().match(/^([A-Z]{1,2}\d[A-Z\d]?)/);
+  if (outcodeMatch) {
+    const out = db
+      .prepare("SELECT postcode, lat, lng, la_name FROM postcodes WHERE postcode_norm = ? LIMIT 1")
+      .get(outcodeMatch[1]) as { postcode: string; lat: number; lng: number; la_name: string | null } | undefined;
+    if (out) return { postcode: out.postcode, lat: out.lat, lng: out.lng, laName: out.la_name };
+  }
+  return null;
+}
+
+export function searchSchools(params: SearchParams = {}): {
+  schools: SchoolSummary[];
+  resolvedPostcode: { postcode: string; lat: number; lng: number; laName: string | null } | null;
+} {
+  const db = getDb();
+  const whereClauses: string[] = ["s.status = 'Open'"];
+  const bindValues: unknown[] = [];
+
+  if (params.sector && params.sector !== "all") {
+    whereClauses.push("s.sector = ?");
+    bindValues.push(params.sector);
+  }
+  if (params.region && params.region !== "all") {
+    whereClauses.push("s.region = ?");
+    bindValues.push(params.region);
+  }
+  if (params.excludeSelective) {
+    whereClauses.push("s.admissions_policy NOT LIKE 'Selective%'");
+  }
+  if (params.sixthFormOnly) {
+    whereClauses.push("s.has_sixth_form = 1");
+  }
+
+  // Check if query or postcode resolves to UK postcode coordinates for radius search
+  const pcQuery = (params.postcode || "").trim();
+  const resolvedPostcode = pcQuery ? lookupPostcode(pcQuery) : null;
+
+  if (resolvedPostcode && params.radiusMiles && params.radiusMiles > 0) {
+    const latDelta = params.radiusMiles / 69.0;
+    const lngDelta = params.radiusMiles / (69.0 * Math.cos((resolvedPostcode.lat * Math.PI) / 180));
+    whereClauses.push(
+      "CAST(s.urn AS INTEGER) IN (SELECT urn_int FROM schools_rtree WHERE min_lat >= ? AND max_lat <= ? AND min_lng >= ? AND max_lng <= ?)"
+    );
+    bindValues.push(
+      resolvedPostcode.lat - latDelta,
+      resolvedPostcode.lat + latDelta,
+      resolvedPostcode.lng - lngDelta,
+      resolvedPostcode.lng + lngDelta
+    );
+  }
+
+  // Full-text FTS5 search if text query present
+  const q = (params.q || "").trim();
+  if (q) {
+    const tokens = q
+      .replace(/[^\w\s]/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((t) => `${t}*`);
+    if (tokens.length > 0) {
+      whereClauses.push("s.urn IN (SELECT urn FROM schools_fts WHERE schools_fts MATCH ?)");
+      bindValues.push(tokens.join(" "));
+    }
+  }
+
+  const sql = `${BASE_SELECT} WHERE ${whereClauses.join(" AND ")} ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC`;
+  const rows = db.prepare(sql).all(...bindValues) as RawJoinedRow[];
+
+  const mapped: SchoolSummary[] = [];
+  for (const r of rows) {
+    let dist: number | null = null;
+    if (resolvedPostcode && r.lat !== null && r.lng !== null) {
+      dist = haversineMiles(resolvedPostcode.lat, resolvedPostcode.lng, r.lat, r.lng);
+      if (params.radiusMiles && dist > params.radiusMiles) {
+        continue;
+      }
+    }
+    mapped.push(mapRowToSummary(r, dist));
+  }
+
+  return { schools: mapped, resolvedPostcode };
+}
+
+export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
+  const db = getDb();
+  const urnCandidate = slugOrUrn.split("-")[0];
+  const row = db
+    .prepare(`${BASE_SELECT} WHERE s.slug = ? OR s.urn = ? LIMIT 1`)
+    .get(slugOrUrn, urnCandidate) as RawJoinedRow | undefined;
+
+  if (!row) return null;
+
+  const summary = mapRowToSummary(row);
+
+  const ks4History = db
+    .prepare(
+      `SELECT academic_year AS academicYear, attainment_8 AS attainment8, progress_8 AS progress8, eng_maths_5_plus AS engMaths5Plus
+       FROM ks4_performance WHERE urn = ? ORDER BY academic_year ASC`
+    )
+    .all(row.urn) as Ks4HistoryPoint[];
+
+  const admissionsHistory = db
+    .prepare(
+      `SELECT entry_year AS entryYear, pan, first_pref_apps AS firstPrefApps, total_apps AS totalApps,
+              offers_made AS offersMade, first_pref_offer_pct AS firstPrefOfferPct, oversubscription_ratio AS oversubscriptionRatio
+       FROM admissions WHERE urn = ? ORDER BY entry_year ASC`
+    )
+    .all(row.urn) as AdmissionsHistoryPoint[];
+
+  let similarPeers: SimilarPeerCard[] = [];
+  if (row.similar_peers_json) {
+    try {
+      const peerUrns = JSON.parse(row.similar_peers_json) as string[];
+      if (Array.isArray(peerUrns) && peerUrns.length > 0) {
+        const topUrns = peerUrns.slice(0, 6);
+        const placeholders = topUrns.map(() => "?").join(",");
+        similarPeers = db
+          .prepare(
+            `SELECT s.urn, s.slug, s.name, s.la_name AS laName, k4.attainment_8 AS attainment8,
+                    dem.fsm6_pct AS fsm6Pct, sc.contextual_delta_a8 AS contextualDeltaA8
+             FROM schools s
+             LEFT JOIN ks4_performance k4 ON k4.urn = s.urn
+               AND k4.academic_year = (SELECT MAX(academic_year) FROM ks4_performance WHERE urn = s.urn)
+             LEFT JOIN demographics dem ON dem.urn = s.urn
+               AND dem.academic_year = (SELECT MAX(academic_year) FROM demographics WHERE urn = s.urn)
+             LEFT JOIN school_scores sc ON sc.urn = s.urn
+             WHERE s.urn IN (${placeholders})
+             ORDER BY k4.attainment_8 DESC`
+          )
+          .all(...topUrns) as SimilarPeerCard[];
+      }
+    } catch {
+      similarPeers = [];
+    }
+  }
+
+  return {
+    ...summary,
+    lineageNote: row.lineage_note,
+    ks4History,
+    admissionsHistory,
+    similarPeers,
+  };
+}
+
+export function getSchoolsByUrns(urns: string[]): SchoolSummary[] {
+  const clean = urns.map((u) => u.trim()).filter((u) => /^\d+$/.test(u)).slice(0, 4);
+  if (clean.length === 0) return [];
+  const db = getDb();
+  const placeholders = clean.map(() => "?").join(",");
+  const rows = db
+    .prepare(`${BASE_SELECT} WHERE s.urn IN (${placeholders})`)
+    .all(...clean) as RawJoinedRow[];
+  const byUrn = new Map(rows.map((r) => [r.urn, mapRowToSummary(r)]));
+  return clean.map((u) => byUrn.get(u)).filter((s): s is SchoolSummary => Boolean(s));
+}
+
+export function getRegions(): string[] {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT DISTINCT region FROM schools WHERE status = 'Open' ORDER BY region ASC")
+    .all() as Array<{ region: string }>;
+  return rows.map((r) => r.region);
+}
+
+export function getDataFreshness(): DataFreshnessItem[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT source_key AS sourceKey, label, snapshot_label AS snapshotLabel,
+              last_synced_at AS lastSyncedAt, source_url AS sourceUrl
+       FROM data_freshness ORDER BY source_key ASC`
+    )
+    .all() as DataFreshnessItem[];
+}
+
+export function getRecentEtlRuns(): EtlRunItem[] {
+  const db = getDb();
+  return db
+    .prepare(
+      `SELECT run_id AS runId, source, release_id AS releaseId, status,
+              rows_processed AS rowsProcessed, rows_changed AS rowsChanged, notes, ran_at AS ranAt
+       FROM etl_runs ORDER BY run_id DESC LIMIT 12`
+    )
+    .all() as EtlRunItem[];
+}
