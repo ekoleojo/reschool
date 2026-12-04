@@ -11,7 +11,7 @@ import {
 } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
-  const origin = getAppOrigin(request.url);
+  const origin = getAppOrigin(request.url, request.headers);
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");

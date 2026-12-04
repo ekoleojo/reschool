@@ -43,9 +43,20 @@ function getAuthSecretKey(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export function getAppOrigin(requestUrl?: string): string {
+export function getAppOrigin(requestUrl?: string, headers?: Headers): string {
   const envUrl = process.env.APP_URL?.trim();
   if (envUrl) return envUrl.replace(/\/+$/, "");
+  if (headers) {
+    const fwdHost = headers.get("x-forwarded-host") || headers.get("host");
+    if (fwdHost && !fwdHost.startsWith("0.0.0.0")) {
+      const proto =
+        headers.get("x-forwarded-proto") ||
+        (fwdHost.startsWith("localhost") || fwdHost.startsWith("127.0.0.1")
+          ? "http"
+          : "https");
+      return `${proto}://${fwdHost}`;
+    }
+  }
   if (requestUrl) {
     const u = new URL(requestUrl);
     return `${u.protocol}//${u.host}`;

@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
-  const origin = getAppOrigin(request.url);
+  const origin = getAppOrigin(request.url, request.headers);
   const returnTo = sanitizeReturnTo(
     new URL(request.url).searchParams.get("returnTo")
   );
