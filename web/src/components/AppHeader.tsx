@@ -6,13 +6,30 @@ import { useAppContext } from "./CompareContext";
 
 export function AppHeader() {
   const pathname = usePathname();
-  const { persona, setPersona, compareList, removeCompare, clearCompare, shortlist } =
-    useAppContext();
+  const {
+    user,
+    signOut,
+    persona,
+    setPersona,
+    compareList,
+    removeCompare,
+    clearCompare,
+    shortlist,
+  } = useAppContext();
 
   const compareHref =
     compareList.length > 0
       ? `/compare?urns=${compareList.map((c) => c.urn).join(",")}`
       : "/compare";
+
+  const initials = user
+    ? user.name
+        .split(/\s+/)
+        .map((p) => p[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "";
 
   return (
     <>
@@ -62,23 +79,68 @@ export function AppHeader() {
             </Link>
           </nav>
 
-          <div className="segmented" role="group" aria-label="Audience mode">
-            <button
-              id="global-persona-parent"
-              type="button"
-              onClick={() => setPersona("parent")}
-              className={`seg-btn ${persona === "parent" ? "active" : ""}`}
-            >
-              Parent Mode
-            </button>
-            <button
-              id="global-persona-teacher"
-              type="button"
-              onClick={() => setPersona("teacher")}
-              className={`seg-btn ${persona === "teacher" ? "active" : ""}`}
-            >
-              Teacher Mode
-            </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div className="segmented" role="group" aria-label="Audience mode">
+              <button
+                id="global-persona-parent"
+                type="button"
+                onClick={() => setPersona("parent")}
+                className={`seg-btn ${persona === "parent" ? "active" : ""}`}
+              >
+                Parent Mode
+              </button>
+              <button
+                id="global-persona-teacher"
+                type="button"
+                onClick={() => setPersona("teacher")}
+                className={`seg-btn ${persona === "teacher" ? "active" : ""}`}
+              >
+                Teacher Mode
+              </button>
+            </div>
+
+            {user ? (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <Link
+                  href="/signin"
+                  className="btn btn-soft btn-sm"
+                  title={user.email}
+                >
+                  <span
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: "50%",
+                      background: "var(--brand-navy)",
+                      color: "#fff",
+                      fontSize: 10,
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {initials}
+                  </span>
+                  <span>{user.name.split(" ")[0]}</span>
+                </Link>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void signOut()}
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <Link
+                id="header-signin-link"
+                href={`/signin?returnTo=${encodeURIComponent(pathname || "/")}`}
+                className="btn btn-sm"
+              >
+                Sign in
+              </Link>
+            )}
           </div>
         </div>
       </header>

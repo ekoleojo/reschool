@@ -26,7 +26,8 @@ const TEACHER_CHECKLIST = [
 ];
 
 export function ShortlistClient() {
-  const { persona, shortlist, updateShortlist, removeShortlist } = useAppContext();
+  const { user, syncStatus, persona, shortlist, updateShortlist, removeShortlist } =
+    useAppContext();
 
   const checklistItems = persona === "teacher" ? TEACHER_CHECKLIST : PARENT_CHECKLIST;
   const compareHref =
@@ -63,6 +64,35 @@ export function ShortlistClient() {
           </button>
         </div>
       </section>
+
+      {/* Google Account Sync Status Banner */}
+      <div className="callout callout-info no-print" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        {user ? (
+          <>
+            <span>
+              <strong>Cloud Sync Active ({user.email}):</strong> Your shortlist, dates, checklists,
+              and notes automatically sync across devices.
+            </span>
+            <span className={`pill ${syncStatus === "error" ? "pill-warning" : "pill-success"}`}>
+              {syncStatus === "syncing"
+                ? "Syncing…"
+                : syncStatus === "error"
+                  ? "Sync paused"
+                  : "✓ Synced"}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>
+              <strong>Saved in this browser only:</strong> Sign in with your Google email to sync
+              your shortlist and notes across phone and desktop.
+            </span>
+            <Link href="/signin?returnTo=/shortlist" className="btn btn-primary btn-sm">
+              Sign in with Google →
+            </Link>
+          </>
+        )}
+      </div>
 
       {shortlist.length === 0 ? (
         <section className="panel" style={{ textAlign: "center", padding: "40px 20px" }}>

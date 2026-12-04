@@ -54,11 +54,26 @@ python3 etl/run_pipeline.py --mode csv --fetch-gias \
 
 All ingestors verify SHA-256 hashes (skipping unchanged files), merge non-destructively, validate schemas before committing, recompute all 6 ranking pillars + statistically similar peers, and emit `changed_urns.json` for targeted CDN cache invalidation.
 
+## Google Email Sign-In (Direct Google OAuth 2.0 — No Firebase)
+
+Browsing, searching, ranking, and comparing work with zero login. To enable **Sign in with Google** and cross-device `/shortlist` sync:
+
+1. In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth 2.0 Client ID (Web application)**.
+2. Add Authorised Redirect URIs:
+   - `http://localhost:3000/api/auth/google/callback` (local dev)
+   - `https://your-domain.co.uk/api/auth/google/callback` (production)
+3. Copy `web/.env.example` → `web/.env.local` and set `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` (and optionally `USER_DATA_GCS_BUCKET` on Cloud Run for £0.01/mo GCS shortlist sync).
+
 ## Deploying to Google Cloud Run (~£0 Tier 1)
 
 ```bash
 chmod +x deploy/cloudrun-deploy.sh
-PROJECT_ID=your-gcp-project-id ./deploy/cloudrun-deploy.sh
+PROJECT_ID=your-gcp-project-id \
+AUTH_SECRET="$(openssl rand -base64 32)" \
+GOOGLE_CLIENT_ID="your-client-id.apps.googleusercontent.com" \
+GOOGLE_CLIENT_SECRET="your-client-secret" \
+APP_URL="https://your-domain.co.uk" \
+./deploy/cloudrun-deploy.sh
 ```
 
-Put **Cloudflare Free CDN** in front of your custom domain with edge caching on `/school/*` and `/api/*` so origin Cloud Run egress stays within the Always Free allowance.
+Put **Cloudflare Free CDN** in front of your custom domain with edge caching on `/school/*` and `/api/schools*` (while `/api/auth/*` and `/api/user/*` automatically send `Cache-Control: no-store, private`).

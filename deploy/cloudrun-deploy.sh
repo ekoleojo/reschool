@@ -35,6 +35,13 @@ EOF
 echo "==> Building container with Cloud Build..."
 gcloud builds submit --tag "${IMAGE}" --project="${PROJECT_ID}" .
 
+ENV_VARS="SCHOOLS_DB_PATH=/app/data/schools.sqlite"
+[ -n "${AUTH_SECRET:-}" ] && ENV_VARS="${ENV_VARS},AUTH_SECRET=${AUTH_SECRET}"
+[ -n "${GOOGLE_CLIENT_ID:-}" ] && ENV_VARS="${ENV_VARS},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}"
+[ -n "${GOOGLE_CLIENT_SECRET:-}" ] && ENV_VARS="${ENV_VARS},GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}"
+[ -n "${APP_URL:-}" ] && ENV_VARS="${ENV_VARS},APP_URL=${APP_URL}"
+[ -n "${USER_DATA_GCS_BUCKET:-}" ] && ENV_VARS="${ENV_VARS},USER_DATA_GCS_BUCKET=${USER_DATA_GCS_BUCKET}"
+
 echo "==> Deploying to Cloud Run (min=0, max=3, 512Mi, Tier 1 free tier)..."
 gcloud run deploy "${SERVICE}" \
   --image="${IMAGE}" \
@@ -47,6 +54,6 @@ gcloud run deploy "${SERVICE}" \
   --min-instances=0 \
   --max-instances=3 \
   --concurrency=80 \
-  --set-env-vars="SCHOOLS_DB_PATH=/app/data/schools.sqlite"
+  --set-env-vars="${ENV_VARS}"
 
-echo "==> Deployed! Check /api/health on your Cloud Run URL."
+echo "==> Deployed! Check /api/health and /signin on your Cloud Run URL."

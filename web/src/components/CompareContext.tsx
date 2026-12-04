@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import type { AuthUser } from "@/lib/auth";
 import { RANKING_PRESETS } from "@/lib/scoring";
 import type { Persona, PresetKey, Sector, WeightConfig } from "@/lib/types";
 
@@ -28,7 +29,13 @@ interface CompareEntry {
   name: string;
 }
 
+export type SyncStatus = "local" | "syncing" | "synced" | "error";
+
 interface AppContextValue {
+  user: AuthUser | null;
+  googleConfigured: boolean;
+  syncStatus: SyncStatus;
+  signOut: () => Promise<void>;
   persona: Persona;
   setPersona: (p: Persona) => void;
   activePreset: PresetKey;
@@ -74,7 +81,8 @@ const DEFAULT_SHORTLIST: ShortlistEntry[] = [
     sector: "state",
     status: "Open Day Booked",
     visitDate: "",
-    notes: "Strong contextual outperformance (+6.5+ vs similar peers) and Exemplary Inclusion on 2026 Ofsted Report Card. Ask about KS4 subject options and Sixth Form STEM entry.",
+    notes:
+      "Strong contextual outperformance (+6.5+ vs similar peers) and Exemplary Inclusion on 2026 Ofsted Report Card. Ask about KS4 subject options and Sixth Form STEM entry.",
     checks: { admissions: true, visit: false, send: true, curriculum: false },
   },
 ];
@@ -98,6 +106,10 @@ function safeSetStorage(key: string, value: string): void {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+
   const [persona, setPersonaState] = useState<Persona>("parent");
   const [activePreset, setActivePreset] = useState<PresetKey>("parent_balanced");
   const [weights, setWeights] = useState<WeightConfig>({
@@ -106,7 +118,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [compareList, setCompareList] = useState<CompareEntry[]>(DEFAULT_COMPARE);
   const [shortlist, setShortlist] = useState<ShortlistEntry[]>(DEFAULT_SHORTLIST);
 
+  const remoteHydratedRef = useRef(false);
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Hydrate local preferences + check verified Google OAuth session
   useEffect(() => {
+    let cancelled = false;
+
     const savedPersona = safeGetStorage(PERSONA_KEY);
     if (savedPersona === "teacher") {
       queueMicrotask(() => {
@@ -126,18 +144,108 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Ignore invalid JSON
       }
     }
+
+    let localShortlist: ShortlistEntry[] = DEFAULT_SHORTLIST;
     const savedShortlist = safeGetStorage(SHORTLIST_KEY);
     if (savedShortlist) {
       try {
         const parsed = JSON.parse(savedShortlist);
         if (Array.isArray(parsed)) {
+          localShortlist = parsed;
           queueMicrotask(() => setShortlist(parsed));
         }
       } catch {
         // Ignore invalid JSON
       }
     }
+
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/session", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          user: AuthUser | null;
+          googleConfigured: boolean;
+        };
+        if (cancelled) return;
+        setGoogleConfigured(Boolean(data.googleConfigured));
+        setUser(data.user);
+
+        if (data.user) {
+          setSyncStatus("syncing");
+          const sRes = await fetch("/api/user/shortlist", { cache: "no-store" });
+          if (cancelled) return;
+          if (sRes.ok) {
+            const sData = (await sRes.json()) as { shortlist: ShortlistEntry[] | null };
+            if (Array.isArray(sData.shortlist)) {
+              // Merge any guest-saved items not already in remote shortlist
+              const remoteUrns = new Set(sData.shortlist.map((e) => e.urn));
+              const merged = [
+                ...sData.shortlist,
+                ...localShortlist.filter((e) => !remoteUrns.has(e.urn)),
+              ];
+              setShortlist(merged);
+              safeSetStorage(SHORTLIST_KEY, JSON.stringify(merged));
+              if (merged.length !== sData.shortlist.length) {
+                await fetch("/api/user/shortlist", {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ shortlist: merged }),
+                });
+              }
+            } else {
+              // First login: seed remote store from current local shortlist
+              await fetch("/api/user/shortlist", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ shortlist: localShortlist }),
+              });
+            }
+            remoteHydratedRef.current = true;
+            setSyncStatus("synced");
+          } else {
+            setSyncStatus("error");
+          }
+        }
+      } catch {
+        if (!cancelled) setSyncStatus("local");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
   }, []);
+
+  const scheduleCloudSync = (nextShortlist: ShortlistEntry[], signedInUser: AuthUser | null) => {
+    if (!signedInUser || !remoteHydratedRef.current) return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    setSyncStatus("syncing");
+    syncTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/user/shortlist", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ shortlist: nextShortlist }),
+        });
+        setSyncStatus(res.ok ? "synced" : "error");
+      } catch {
+        setSyncStatus("error");
+      }
+    }, 400);
+  };
+
+  const signOut = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Ignore network error
+    }
+    remoteHydratedRef.current = false;
+    setUser(null);
+    setSyncStatus("local");
+  };
 
   const setPersona = (next: Persona) => {
     setPersonaState(next);
@@ -194,6 +302,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setShortlist((prev) => {
       const next = updater(prev);
       safeSetStorage(SHORTLIST_KEY, JSON.stringify(next));
+      scheduleCloudSync(next, user);
       return next;
     });
   };
@@ -237,6 +346,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        user,
+        googleConfigured,
+        syncStatus,
+        signOut,
         persona,
         setPersona,
         activePreset,
