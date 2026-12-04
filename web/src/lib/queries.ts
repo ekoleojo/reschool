@@ -765,3 +765,35 @@ export function getTrustByUid(uid: string): TrustDetail | null {
   const schools = rows.map((r) => mapRowToSummary(r));
   return summarizeTrust(uid, rows[0].trust_name ?? uid, schools);
 }
+
+export function getSitemapSchoolSlugs(): Array<{ slug: string; urn: string }> {
+  const db = getDb();
+  return db
+    .prepare("SELECT slug, urn FROM schools WHERE status = 'Open' ORDER BY urn ASC")
+    .all() as Array<{ slug: string; urn: string }>;
+}
+
+export function getSitemapTrustUids(): string[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      "SELECT DISTINCT trust_uid FROM schools WHERE status = 'Open' AND trust_uid IS NOT NULL AND trust_uid != '' ORDER BY trust_uid ASC"
+    )
+    .all() as Array<{ trust_uid: string }>;
+  return rows.map((r) => r.trust_uid);
+}
+
+export function getLatestSyncDate(): Date {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT MAX(last_synced_at) AS latest FROM data_freshness")
+    .get() as { latest: string | null } | undefined;
+  if (row?.latest) {
+    const parsed = new Date(row.latest);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+  return new Date();
+}
+

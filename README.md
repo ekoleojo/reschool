@@ -17,6 +17,7 @@ A URN-driven secondary school review, comparison, and ranking web app for **Engl
   - `/compare?urns=...` — Side-by-side comparison matrix (up to 4 schools vs England state average) with FTS5 autocomplete picker, shareable URLs, and print/PDF support.
   - `/shortlist` — Saved school shortlist with status tracking, visit/interview dates, free-text notes, persona-aware checklists, and print briefing packs.
   - `/methodology` — Ranking formulas, UK education safeguards, and live SQLite `data_freshness` + `etl_runs` audit tables.
+  - `/privacy`, `/terms`, `/sitemap.xml`, `/robots.txt` — UK GDPR & Google OAuth Consent Screen legal pages, dynamic SQLite-backed XML sitemap, and search engine crawl rules.
 
 ## Local Quick Start
 
@@ -65,6 +66,8 @@ Browsing, searching, ranking, and comparing work with zero login. To enable **Si
 3. Copy `web/.env.example` → `web/.env.local` and set `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` (and optionally `USER_DATA_GCS_BUCKET` on Cloud Run for £0.01/mo GCS shortlist sync).
 
 ## Deploying to Google Cloud Run (~£0 Tier 1)
+
+See [`deploy/LAUNCH_CHECKLIST.md`](deploy/LAUNCH_CHECKLIST.md) for the complete production launch runbook (GCP APIs, £1/£5/£15 billing alerts, `europe-west1` GCS shortlist bucket IAM, OAuth Consent Screen setup, and Cloudflare Free CDN Cache Rules).
 
 ```bash
 chmod +x deploy/cloudrun-deploy.sh

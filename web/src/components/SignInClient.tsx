@@ -143,7 +143,16 @@ export function SignInClient({
             <div className="callout callout-info" style={{ fontSize: 12.5 }}>
               <strong>Privacy &amp; Access:</strong> Searching, ranking, viewing school profiles,
               and comparing schools never require an account. We only request your verified Google
-              email and display name (`openid email profile`) to sync your personal shortlist.
+              email and display name (<code className="mono">openid email profile</code>) to sync
+              your personal shortlist. Read our{" "}
+              <Link href="/privacy" style={{ color: "var(--brand-navy)", textDecoration: "underline" }}>
+                Privacy Policy
+              </Link>{" "}
+              and{" "}
+              <Link href="/terms" style={{ color: "var(--brand-navy)", textDecoration: "underline" }}>
+                Terms of Use
+              </Link>
+              .
             </div>
 
             {!googleConfigured && (
