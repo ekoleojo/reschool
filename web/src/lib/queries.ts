@@ -413,6 +413,59 @@ export interface SearchParams {
   region?: string;
   excludeSelective?: boolean;
   sixthFormOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export function getTotalOpenSchools(): number {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT COUNT(*) AS cnt FROM schools WHERE status = 'Open'")
+    .get() as { cnt: number };
+  return row.cnt;
+}
+
+export function searchSchoolAutocomplete(
+  q: string,
+  limit = 15
+): Array<{ urn: string; name: string; laName: string; sector: string }> {
+  const db = getDb();
+  const clean = q.trim();
+  if (!clean) {
+    return db
+      .prepare(
+        `SELECT s.urn, s.name, s.la_name AS laName, s.sector
+         FROM schools s
+         LEFT JOIN school_scores sc ON sc.urn = s.urn
+         WHERE s.status = 'Open'
+         ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC
+         LIMIT ?`
+      )
+      .all(limit) as Array<{ urn: string; name: string; laName: string; sector: string }>;
+  }
+
+  const tokens = clean
+    .replace(/[^\w\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => `${t}*`);
+  if (tokens.length === 0) return [];
+
+  return db
+    .prepare(
+      `SELECT s.urn, s.name, s.la_name AS laName, s.sector
+       FROM schools s
+       WHERE s.status = 'Open'
+         AND s.urn IN (SELECT urn FROM schools_fts WHERE schools_fts MATCH ?)
+       ORDER BY s.name ASC
+       LIMIT ?`
+    )
+    .all(tokens.join(" "), limit) as Array<{
+    urn: string;
+    name: string;
+    laName: string;
+    sector: string;
+  }>;
 }
 
 export function lookupPostcode(raw: string): { postcode: string; lat: number; lng: number; laName: string | null } | null {
@@ -438,6 +491,7 @@ export function lookupPostcode(raw: string): { postcode: string; lat: number; ln
 
 export function searchSchools(params: SearchParams = {}): {
   schools: SchoolSummary[];
+  totalMatched: number;
   resolvedPostcode: { postcode: string; lat: number; lng: number; laName: string | null } | null;
 } {
   const db = getDb();
@@ -506,7 +560,12 @@ export function searchSchools(params: SearchParams = {}): {
     mapped.push(mapRowToSummary(r, dist));
   }
 
-  return { schools: mapped, resolvedPostcode };
+  const totalMatched = mapped.length;
+  const offset = Math.max(0, params.offset ?? 0);
+  const limit = params.limit && params.limit > 0 ? params.limit : totalMatched;
+  const sliced = mapped.slice(offset, offset + limit);
+
+  return { schools: sliced, totalMatched, resolvedPostcode };
 }
 
 export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {

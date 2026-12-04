@@ -14,10 +14,15 @@ import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
 
 interface ExplorerClientProps {
   initialSchools: SchoolSummary[];
+  totalDbSchools: number;
   regions: string[];
 }
 
-export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps) {
+export function ExplorerClient({
+  initialSchools,
+  totalDbSchools,
+  regions,
+}: ExplorerClientProps) {
   const {
     persona,
     activePreset,
@@ -29,9 +34,12 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
     isCompared,
   } = useAppContext();
 
-  const [postcodeResult, setPostcodeResult] = useState<{
+  const isLargeDb = totalDbSchools > initialSchools.length;
+
+  const [serverResult, setServerResult] = useState<{
     key: string;
     schools: SchoolSummary[];
+    totalMatched: number;
     resolvedPc: string | null;
   } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,38 +54,59 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
   const [sixthFormOnly, setSixthFormOnly] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
-  // Ranking panel & audit drawer
+  // Pagination & ranking controls
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
   const [showWeights, setShowWeights] = useState(true);
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
 
-  const postcodeKey = `${postcode.trim().toUpperCase()}|${radius}`;
+  const needsServerFetch =
+    postcode.trim() !== "" ||
+    (isLargeDb &&
+      (query.trim() !== "" ||
+        sector !== "all" ||
+        region !== "all" ||
+        excludeSelective ||
+        sixthFormOnly));
 
-  // Server-side R-Tree spatial lookup when a UK postcode is entered
+  const fetchKey = `${postcode.trim().toUpperCase()}|${radius}|${isLargeDb ? query.trim().toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}`;
+
+  // Server-side R-Tree spatial lookup (and full FTS5 search when DB has >250 schools)
   useEffect(() => {
-    const pc = postcode.trim();
-    if (!pc) return;
+    if (!needsServerFetch) return;
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
         const sp = new URLSearchParams();
-        sp.set("postcode", pc);
-        sp.set("radius", radius);
+        if (postcode.trim()) {
+          sp.set("postcode", postcode.trim());
+          sp.set("radius", radius);
+        }
+        if (isLargeDb) {
+          if (query.trim()) sp.set("q", query.trim());
+          if (sector !== "all") sp.set("sector", sector);
+          if (region !== "all") sp.set("region", region);
+          if (excludeSelective) sp.set("excludeSelective", "true");
+          if (sixthFormOnly) sp.set("sixthFormOnly", "true");
+        }
+        sp.set("limit", "250");
         const res = await fetch(`/api/schools?${sp.toString()}`, {
           signal: controller.signal,
         });
         if (res.ok) {
           const data = await res.json();
-          setPostcodeResult({
-            key: `${pc.toUpperCase()}|${radius}`,
+          setServerResult({
+            key: fetchKey,
             schools: data.schools ?? [],
+            totalMatched: data.totalMatched ?? (data.schools?.length ?? 0),
             resolvedPc: data.resolvedPostcode ? data.resolvedPostcode.postcode : null,
           });
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          console.error("Postcode search fetch failed:", err);
+          console.error("School search fetch failed:", err);
         }
       } finally {
         setLoading(false);
@@ -88,15 +117,26 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
       clearTimeout(timer);
       controller.abort();
     };
-  }, [postcode, radius]);
+  }, [
+    needsServerFetch,
+    fetchKey,
+    postcode,
+    radius,
+    isLargeDb,
+    query,
+    sector,
+    region,
+    excludeSelective,
+    sixthFormOnly,
+  ]);
 
   const activeSchools =
-    postcode.trim() && postcodeResult?.key === postcodeKey
-      ? postcodeResult.schools
+    needsServerFetch && serverResult?.key === fetchKey
+      ? serverResult.schools
       : initialSchools;
   const resolvedPc =
-    postcode.trim() && postcodeResult?.key === postcodeKey
-      ? postcodeResult.resolvedPc
+    needsServerFetch && serverResult?.key === fetchKey
+      ? serverResult.resolvedPc
       : null;
 
   // Synchronous client-side filtering + weighted ranking (0ms response on every button/slider!)
@@ -138,6 +178,11 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
     }
     return computed;
   }, [activeSchools, query, sector, region, excludeSelective, sixthFormOnly, weights]);
+
+  const totalPages = Math.max(1, Math.ceil(rankedSchools.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * pageSize;
+  const visibleSchools = rankedSchools.slice(pageStart, pageStart + pageSize);
 
   const totalWeight =
     weights.p1 + weights.p2 + weights.p3 + weights.p4 + weights.p5 + weights.p6;
@@ -416,7 +461,8 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
               </button>
             </div>
           ) : (
-            rankedSchools.map(({ school, calc, rank }) => {
+            <>
+              {visibleSchools.map(({ school, calc, rank }) => {
               const compared = isCompared(school.urn);
               const isAuditOpen = auditUrn === school.urn;
 
@@ -683,7 +729,79 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
                   )}
                 </article>
               );
-            })
+              })}
+
+              {/* Pagination Controls (scales smoothly to 5,000+ England schools) */}
+              {rankedSchools.length > 0 && (
+                <nav
+                  className="panel"
+                  aria-label="Pagination"
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "12px 16px",
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ color: "var(--ink-secondary)" }}>
+                    Showing <strong>{pageStart + 1}</strong>–
+                    <strong>{Math.min(pageStart + pageSize, rankedSchools.length)}</strong> of{" "}
+                    <strong>{rankedSchools.length}</strong> schools
+                    {isLargeDb ? ` (DB total: ${totalDbSchools.toLocaleString()})` : ""}
+                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                    <select
+                      aria-label="Schools per page"
+                      className="select"
+                      style={{ width: "auto", height: 32, fontSize: 12.5 }}
+                      value={pageSize}
+                      onChange={(e) => {
+                        setPageSize(Number(e.target.value));
+                        setPage(1);
+                      }}
+                    >
+                      <option value={15}>15 / page</option>
+                      <option value={25}>25 / page</option>
+                      <option value={50}>50 / page</option>
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={currentPage <= 1}
+                      style={currentPage <= 1 ? { opacity: 0.5, cursor: "not-allowed" } : undefined}
+                      onClick={() => {
+                        setPage((p) => Math.max(1, p - 1));
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      ← Prev
+                    </button>
+                    <span className="mono" style={{ fontSize: 12.5, padding: "0 4px" }}>
+                      Page {currentPage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={currentPage >= totalPages}
+                      style={
+                        currentPage >= totalPages
+                          ? { opacity: 0.5, cursor: "not-allowed" }
+                          : undefined
+                      }
+                      onClick={() => {
+                        setPage((p) => Math.min(totalPages, p + 1));
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      Next →
+                    </button>
+                  </div>
+                </nav>
+              )}
+            </>
           )}
         </section>
       )}
@@ -691,7 +809,7 @@ export function ExplorerClient({ initialSchools, regions }: ExplorerClientProps)
   );
 }
 
-/** Lightweight zero-API-cost SVG geographic plot of England filtered schools */
+/** Lightweight zero-API-cost SVG geographic plot of England filtered schools (capped to top 120) */
 function EnglandGeoPlot({
   rankedSchools,
 }: {
@@ -701,9 +819,9 @@ function EnglandGeoPlot({
     rank: number | null;
   }>;
 }) {
-  const geoSchools = rankedSchools.filter(
-    (item) => item.school.lat !== null && item.school.lng !== null
-  );
+  const geoSchools = rankedSchools
+    .filter((item) => item.school.lat !== null && item.school.lng !== null)
+    .slice(0, 120);
 
   // Dynamic bounding box around active result set with sensible England defaults
   const lats = geoSchools.map((g) => g.school.lat!);

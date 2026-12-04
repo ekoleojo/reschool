@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CompareClient } from "@/components/CompareClient";
-import { getSchoolsByUrns, searchSchools } from "@/lib/queries";
+import { getSchoolsByUrns, searchSchoolAutocomplete } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -17,22 +17,15 @@ export default async function ComparePage({
 }) {
   const sp = await searchParams;
   const urnsRaw = sp.urns ?? "";
-  const urnList = urnsRaw.split(",").filter(Boolean);
+  const urnList = urnsRaw === "empty" ? [] : urnsRaw.split(",").filter(Boolean);
   const schools = urnList.length > 0 ? getSchoolsByUrns(urnList) : [];
-
-  const { schools: allSchools } = searchSchools({});
-  const options = allSchools.map((s) => ({
-    urn: s.urn,
-    name: s.name,
-    laName: s.laName,
-    sector: s.sector,
-  }));
+  const initialOptions = searchSchoolAutocomplete("", 25);
 
   return (
     <CompareClient
       initialSchools={schools}
-      allSchoolOptions={options}
-      hadUrlParams={urnList.length > 0}
+      initialOptions={initialOptions}
+      hadUrlParams={urnsRaw !== ""}
     />
   );
 }

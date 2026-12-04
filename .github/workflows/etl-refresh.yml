@@ -19,10 +19,8 @@ jobs:
       - name: Run ETL Pipeline & Recompute Scores
         run: |
           mkdir -p raw data
-          # Download latest public GIAS daily CSV when running in production:
-          # DATE_STR=$(date +%Y%m%d)
-          # curl -fsSL "https://ea-edubase-api-prod.azurewebsites.net/edubase/downloads/public/edubasealldata${DATE_STR}.csv" -o raw/edubasealldata.csv
-          # python3 etl/run_pipeline.py --mode csv --gias-csv raw/edubasealldata.csv --emit-changed data/changed_urns.json
+          # In production, switch to --mode csv --fetch-gias (+ any newly downloaded EES/Ofsted CSVs):
+          # python3 etl/run_pipeline.py --mode csv --fetch-gias --emit-changed data/changed_urns.json
           python3 etl/run_pipeline.py --mode seed
 
       # Uncomment after configuring GCP Workload Identity Federation secrets:

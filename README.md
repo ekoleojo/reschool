@@ -28,18 +28,29 @@ npm install
 npm run dev
 ```
 
-## Loading Real UK Government CSV Extracts
+## Loading Real UK Government Data (All ~5,000 England Secondary Schools)
 
-Download official CSVs from [GIAS](https://get-information-schools.service.gov.uk/), [DfE Explore Education Statistics](https://explore-education-statistics.service.gov.uk/data-catalogue), and [Ofsted Monthly MI](https://www.gov.uk/government/statistical-data-sets/monthly-management-information-ofsteds-school-inspections-outcomes), then run:
+You can auto-download the latest daily DfE **GIAS** register + URN lineage links directly via `--fetch-gias`, and pass any additional downloaded DfE / Ofsted / ONS extracts:
 
 ```bash
-python3 etl/run_pipeline.py --mode csv \
-  --gias-csv ./raw/edubasealldata.csv \
-  --links-csv ./raw/links_edubasealldata.csv \
+python3 etl/run_pipeline.py --mode csv --fetch-gias \
   --ks4-csv ./raw/ks4_institution_2025_26.csv \
+  --ks5-csv ./raw/ks5_institution_2025_26.csv \
+  --destinations-ks4-csv ./raw/dest_ks4_2024_25.csv \
+  --destinations-ks5-csv ./raw/dest_ks5_2024_25.csv \
+  --admissions-csv ./raw/admissions_2026.csv \
+  --absence-csv ./raw/absence_2024_25.csv \
+  --exclusions-csv ./raw/exclusions_2024_25.csv \
+  --demographics-csv ./raw/spc_2025_26.csv \
   --ofsted-csv ./raw/ofsted_mi_latest.csv \
+  --parent-view-csv ./raw/parent_view.csv \
+  --workforce-csv ./raw/workforce_2025.csv \
+  --finance-csv ./raw/fbit_cfr_2024_25.csv \
+  --onspd-csv ./raw/ONSPD_england.csv \
   --emit-changed ./data/changed_urns.json
 ```
+
+All ingestors verify SHA-256 hashes (skipping unchanged files), merge non-destructively, validate schemas before committing, recompute all 6 ranking pillars + statistically similar peers, and emit `changed_urns.json` for targeted CDN cache invalidation.
 
 ## Deploying to Google Cloud Run (~£0 Tier 1)
 

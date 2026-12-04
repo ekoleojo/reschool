@@ -7,9 +7,16 @@ import { ENGLAND_BENCHMARKS, PILLAR_METADATA } from "@/lib/scoring";
 import type { SchoolSummary } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 
+interface SchoolOption {
+  urn: string;
+  name: string;
+  laName: string;
+  sector: string;
+}
+
 interface CompareClientProps {
   initialSchools: SchoolSummary[];
-  allSchoolOptions: Array<{ urn: string; name: string; laName: string; sector: string }>;
+  initialOptions: SchoolOption[];
   hadUrlParams: boolean;
 }
 
@@ -184,12 +191,17 @@ const ROWS: CompareRow[] = [
 
 export function CompareClient({
   initialSchools,
-  allSchoolOptions,
+  initialOptions,
   hadUrlParams,
 }: CompareClientProps) {
   const router = useRouter();
   const { compareList, addCompare, removeCompare, clearCompare } = useAppContext();
   const schools = initialSchools;
+  const [searchTerm, setSearchTerm] = useState("");
+  const [fetchedOptions, setFetchedOptions] = useState<{
+    q: string;
+    options: SchoolOption[];
+  } | null>(null);
   const [addUrn, setAddUrn] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -199,6 +211,42 @@ export function CompareClient({
       router.replace(`/compare?urns=${compareList.map((c) => c.urn).join(",")}`);
     }
   }, [hadUrlParams, compareList, router]);
+
+  // Live FTS5 autocomplete lookup for 5,000-school databases
+  useEffect(() => {
+    const q = searchTerm.trim();
+    if (!q) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/schools?mode=autocomplete&q=${encodeURIComponent(q)}&limit=25`,
+          { signal: controller.signal }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setFetchedOptions({ q, options: data.options ?? [] });
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          console.error("Autocomplete error:", err);
+        }
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchTerm]);
+
+  const activeOptions =
+    searchTerm.trim() && fetchedOptions?.q === searchTerm.trim()
+      ? fetchedOptions.options
+      : initialOptions;
+
+  const availableOptions = activeOptions.filter(
+    (opt) => !schools.some((s) => s.urn === opt.urn)
+  );
 
   const handleRemove = (urn: string) => {
     removeCompare(urn);
@@ -211,12 +259,14 @@ export function CompareClient({
     }
   };
 
-  const handleAdd = () => {
-    if (!addUrn || schools.some((s) => s.urn === addUrn) || schools.length >= 4) return;
-    const option = allSchoolOptions.find((o) => o.urn === addUrn);
+  const handleAdd = (urnToAdd?: string) => {
+    const targetUrn = urnToAdd ?? addUrn;
+    if (!targetUrn || schools.some((s) => s.urn === targetUrn) || schools.length >= 4) return;
+    const option = availableOptions.find((o) => o.urn === targetUrn);
     if (option) addCompare(option.urn, option.name);
-    const nextUrns = [...schools.map((s) => s.urn), addUrn];
+    const nextUrns = [...schools.map((s) => s.urn), targetUrn];
     setAddUrn("");
+    setSearchTerm("");
     router.push(`/compare?urns=${nextUrns.join(",")}`);
   };
 
@@ -266,34 +316,43 @@ export function CompareClient({
         </div>
       </section>
 
-      {/* Add School Selector */}
+      {/* Searchable Add School Bar (FTS5 autocomplete across up to 5,000+ schools) */}
       {schools.length < 4 && (
         <section
           className="panel no-print"
           style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}
         >
+          <input
+            type="text"
+            className="input"
+            style={{ maxWidth: 260 }}
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Filter by school name or URN..."
+            aria-label="Filter schools to add"
+          />
           <select
             className="select"
-            style={{ maxWidth: 420 }}
+            style={{ maxWidth: 400 }}
             value={addUrn}
             onChange={(e) => setAddUrn(e.target.value)}
             aria-label="Choose a school to add to comparison"
           >
-            <option value="">Add another school to compare ({schools.length}/4)…</option>
-            {allSchoolOptions
-              .filter((opt) => !schools.some((s) => s.urn === opt.urn))
-              .map((opt) => (
-                <option key={opt.urn} value={opt.urn}>
-                  {opt.name} — {opt.laName} ({opt.sector === "independent" ? "Indep." : "State"}, URN{" "}
-                  {opt.urn})
-                </option>
-              ))}
+            <option value="">
+              Select school to add ({schools.length}/4 · {availableOptions.length} shown)…
+            </option>
+            {availableOptions.map((opt) => (
+              <option key={opt.urn} value={opt.urn}>
+                {opt.name} — {opt.laName} ({opt.sector === "independent" ? "Indep." : "State"}, URN{" "}
+                {opt.urn})
+              </option>
+            ))}
           </select>
           <button
             type="button"
             className="btn btn-primary"
             disabled={!addUrn}
-            onClick={handleAdd}
+            onClick={() => handleAdd()}
           >
             + Add School
           </button>
