@@ -11,9 +11,11 @@ A URN-driven secondary school review, comparison, and ranking web app for **Engl
   - `compute_scores.py` — Empirical percentile ranking across 6 pillars, Empirical Bayes small-cohort shrinkage (`k₀ = 30`), and `k = 20` statistically similar peer matching.
   - `seed_england_dataset.py` — Seeds 37 diverse England secondary schools across 7 regions for immediate local development.
 - **`web/`** — Next.js App Router (TypeScript + Vanilla CSS + `better-sqlite3` read-only mode):
-  - `/` — Search (FTS5 + UK postcode radius), Geo Plot Map, Parent/Teacher Mode, 5 ranking presets, live client-side sliders, and Score Audit drawer.
-  - `/school/[slug]` — Full state & partial independent profiles, 5-year Attainment 8 chart with academisation lineage marker, Ofsted Report Card / Legacy / ISI inspection cards, Admissions, Workforce/Finance signals, and clickable similar peers.
-  - `/compare?urns=...` — Side-by-side comparison matrix (up to 4 schools vs England state average) with shareable URLs and print/PDF support.
+  - `/` — Search (FTS5 + UK postcode radius), interactive **MapLibre GL + OpenFreeMap** UK street map (£0 tiles + offline SVG fallback), Parent/Teacher Mode, 5 ranking presets, live client-side sliders, pagination, and Score Audit drawer.
+  - `/school/[slug]` — Full state & partial independent profiles, 5-year Attainment 8 chart with academisation lineage marker, Ofsted Report Card / Legacy / ISI inspection cards, Admissions, Workforce/Finance signals, MAT link, Shortlist Save, and clickable similar peers.
+  - `/trusts` & `/trust/[uid]` — Multi-Academy Trust (MAT) Intelligence directory and trust-wide report cards rolling up Attainment 8, attendance, teacher pay, supply spend, and combined reserves across member schools.
+  - `/compare?urns=...` — Side-by-side comparison matrix (up to 4 schools vs England state average) with FTS5 autocomplete picker, shareable URLs, and print/PDF support.
+  - `/shortlist` — Saved school shortlist with status tracking, visit/interview dates, free-text notes, persona-aware checklists, and print briefing packs.
   - `/methodology` — Ranking formulas, UK education safeguards, and live SQLite `data_freshness` + `etl_runs` audit tables.
 
 ## Local Quick Start

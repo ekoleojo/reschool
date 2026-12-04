@@ -11,6 +11,7 @@ import {
 import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
+import { SchoolMapLibre } from "./SchoolMapLibre";
 
 interface ExplorerClientProps {
   initialSchools: SchoolSummary[];
@@ -32,6 +33,8 @@ export function ExplorerClient({
     compareList,
     toggleCompare,
     isCompared,
+    toggleShortlist,
+    isShortlisted,
   } = useAppContext();
 
   const isLargeDb = totalDbSchools > initialSchools.length;
@@ -222,7 +225,7 @@ export function ExplorerClient({
             onClick={() => setViewMode("map")}
             className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
           >
-            Geo Plot Map
+            UK Street Map
           </button>
         </div>
       </section>
@@ -433,7 +436,7 @@ export function ExplorerClient({
 
       {/* MAP VIEW OR RANKED CARDS */}
       {viewMode === "map" ? (
-        <EnglandGeoPlot rankedSchools={rankedSchools} />
+        <SchoolMapLibre rankedSchools={rankedSchools} />
       ) : (
         <section className="stack-md" aria-label="Ranked school results">
           {rankedSchools.length === 0 ? (
@@ -464,6 +467,7 @@ export function ExplorerClient({
             <>
               {visibleSchools.map(({ school, calc, rank }) => {
               const compared = isCompared(school.urn);
+              const saved = isShortlisted(school.urn);
               const isAuditOpen = auditUrn === school.urn;
 
               const kpis =
@@ -599,6 +603,15 @@ export function ExplorerClient({
                       <div className="badge-row">
                         <InspectionBadge ofsted={school.ofsted} />
                         <ContextualDeltaBadge delta={school.scores.contextualDeltaA8} />
+                        {school.trustUid && school.trustName && (
+                          <Link
+                            href={`/trust/${school.trustUid}`}
+                            className="pill pill-navy"
+                            title="View Multi-Academy Trust Report Card"
+                          >
+                            MAT: {school.trustName}
+                          </Link>
+                        )}
                         {school.sector === "independent" && (
                           <span className="pill pill-neutral">Independent</span>
                         )}
@@ -625,6 +638,21 @@ export function ExplorerClient({
                         </div>
                       </div>
                       <div className="card-actions">
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${saved ? "btn-soft" : ""}`}
+                          onClick={() =>
+                            toggleShortlist({
+                              urn: school.urn,
+                              slug: school.slug,
+                              name: school.name,
+                              laName: school.laName,
+                              sector: school.sector,
+                            })
+                          }
+                        >
+                          {saved ? "★ Saved" : "☆ Save"}
+                        </button>
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -806,136 +834,5 @@ export function ExplorerClient({
         </section>
       )}
     </div>
-  );
-}
-
-/** Lightweight zero-API-cost SVG geographic plot of England filtered schools (capped to top 120) */
-function EnglandGeoPlot({
-  rankedSchools,
-}: {
-  rankedSchools: Array<{
-    school: SchoolSummary;
-    calc: ReturnType<typeof computeCompositeScore>;
-    rank: number | null;
-  }>;
-}) {
-  const geoSchools = rankedSchools
-    .filter((item) => item.school.lat !== null && item.school.lng !== null)
-    .slice(0, 120);
-
-  // Dynamic bounding box around active result set with sensible England defaults
-  const lats = geoSchools.map((g) => g.school.lat!);
-  const lngs = geoSchools.map((g) => g.school.lng!);
-  const minLat = lats.length > 1 ? Math.min(...lats) - 0.12 : 50.4;
-  const maxLat = lats.length > 1 ? Math.max(...lats) + 0.12 : 55.3;
-  const minLng = lngs.length > 1 ? Math.min(...lngs) - 0.25 : -3.8;
-  const maxLng = lngs.length > 1 ? Math.max(...lngs) + 0.25 : 0.8;
-
-  const project = (lat: number, lng: number) => {
-    const x = 44 + ((lng - minLng) / Math.max(maxLng - minLng, 0.05)) * 512;
-    const y = 390 - ((lat - minLat) / Math.max(maxLat - minLat, 0.05)) * 340;
-    return { x, y };
-  };
-
-  return (
-    <section className="map-split">
-      <div className="panel">
-        <div className="section-heading">
-          <span>Geographic Distribution ({geoSchools.length} plotted schools)</span>
-          <span style={{ fontSize: 12, color: "var(--ink-muted)", fontWeight: 500 }}>
-            Click any pin to open profile
-          </span>
-        </div>
-        <div className="map-svg-box">
-          <svg viewBox="0 0 600 430" style={{ width: "100%", height: "auto", display: "block" }}>
-            <line x1="40" y1="215" x2="560" y2="215" stroke="#d5dee6" strokeDasharray="4 4" />
-            <line x1="300" y1="30" x2="300" y2="400" stroke="#d5dee6" strokeDasharray="4 4" />
-            {geoSchools.map(({ school, calc, rank }) => {
-              const { x, y } = project(school.lat!, school.lng!);
-              const color = !calc.isRanked
-                ? "#a65f0e"
-                : (calc.score ?? 0) >= 75
-                  ? "#157355"
-                  : (calc.score ?? 0) >= 50
-                    ? "#153b5e"
-                    : "#b0322b";
-              return (
-                <a key={school.urn} href={`/school/${school.slug}`}>
-                  <g style={{ cursor: "pointer" }}>
-                    <circle cx={x} cy={y} r={14} fill={color} opacity={0.18} />
-                    <circle cx={x} cy={y} r={9} fill={color} stroke="#ffffff" strokeWidth={1.5} />
-                    <text
-                      x={x}
-                      y={y + 4}
-                      textAnchor="middle"
-                      fill="#ffffff"
-                      fontSize="10"
-                      fontWeight="700"
-                    >
-                      {rank ? rank : "P"}
-                    </text>
-                    <title>
-                      {school.name} (URN {school.urn}) —{" "}
-                      {calc.isRanked ? `Score ${calc.score}` : "Partial Profile"}
-                    </title>
-                  </g>
-                </a>
-              );
-            })}
-          </svg>
-        </div>
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 14,
-            marginTop: 10,
-            fontSize: 12,
-            color: "var(--ink-muted)",
-          }}
-        >
-          <span>
-            <span className="slider-dot" style={{ background: "#157355" }} />
-            Score 75+
-          </span>
-          <span>
-            <span className="slider-dot" style={{ background: "#153b5e" }} />
-            Score 50–74
-          </span>
-          <span>
-            <span className="slider-dot" style={{ background: "#b0322b" }} />
-            Score &lt;50
-          </span>
-          <span>
-            <span className="slider-dot" style={{ background: "#a65f0e" }} />
-            Partial / Independent (P)
-          </span>
-        </div>
-      </div>
-
-      <div className="stack-md" style={{ maxHeight: 520, overflowY: "auto" }}>
-        {rankedSchools.map(({ school, calc, rank }) => (
-          <Link
-            key={school.urn}
-            href={`/school/${school.slug}`}
-            className="peer-row"
-            style={{ background: "var(--bg-surface)" }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>
-                {rank ? `#${rank} ` : "Partial · "}
-                {school.name}
-              </div>
-              <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-                URN {school.urn} · {school.laName} ({school.postcode})
-              </div>
-            </div>
-            <div className="mono" style={{ fontWeight: 700, fontSize: 15 }}>
-              {calc.isRanked && calc.score !== null ? calc.score.toFixed(1) : "—"}
-            </div>
-          </Link>
-        ))}
-      </div>
-    </section>
   );
 }

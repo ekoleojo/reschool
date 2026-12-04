@@ -9,6 +9,8 @@ import type {
   SchoolProfile,
   SchoolSummary,
   SimilarPeerCard,
+  TrustDetail,
+  TrustSummary,
 } from "./types";
 
 interface RawJoinedRow {
@@ -25,6 +27,7 @@ interface RawJoinedRow {
   age_low: number;
   age_high: number;
   has_sixth_form: number;
+  trust_uid: string | null;
   trust_name: string | null;
   headteacher: string | null;
   capacity: number | null;
@@ -137,7 +140,7 @@ const BASE_SELECT = `
   SELECT
     s.urn, s.laestab, s.name, s.slug, s.status, s.phase, s.sector,
     s.school_type, s.admissions_policy, s.gender, s.age_low, s.age_high,
-    s.has_sixth_form, s.trust_name, s.headteacher, s.capacity, s.roll,
+    s.has_sixth_form, s.trust_uid, s.trust_name, s.headteacher, s.capacity, s.roll,
     s.website_url, s.town, s.la_name, s.region, s.postcode, s.lat, s.lng, s.inspectorate,
 
     lin.predecessor_urn, lin.link_date AS predecessor_date, lin.note AS lineage_note,
@@ -262,6 +265,7 @@ function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null)
     ageLow: row.age_low,
     ageHigh: row.age_high,
     hasSixthForm: Boolean(row.has_sixth_form),
+    trustUid: row.trust_uid,
     trustName: row.trust_name,
     headteacher: row.headteacher,
     capacity: row.capacity,
@@ -670,4 +674,94 @@ export function getRecentEtlRuns(): EtlRunItem[] {
        FROM etl_runs ORDER BY run_id DESC LIMIT 12`
     )
     .all() as EtlRunItem[];
+}
+
+function avgNums(vals: Array<number | null | undefined>): number | null {
+  const clean = vals.filter((v): v is number => v !== null && v !== undefined && !Number.isNaN(v));
+  if (clean.length === 0) return null;
+  return Math.round((clean.reduce((a, b) => a + b, 0) / clean.length) * 10) / 10;
+}
+
+function summarizeTrust(trustUid: string, trustName: string, schools: SchoolSummary[]): TrustDetail {
+  const regions = Array.from(new Set(schools.map((s) => s.region))).sort();
+  const totalPupils = schools.reduce((acc, s) => acc + (s.roll ?? 0), 0);
+  const reserves = schools
+    .map((s) => s.finance?.revenueReserveGbp)
+    .filter((v): v is number => v !== null && v !== undefined);
+  const totalRevenueReserveGbp =
+    reserves.length > 0 ? reserves.reduce((a, b) => a + b, 0) : null;
+
+  const avgSalaryRaw = avgNums(schools.map((s) => s.workforce?.meanTeacherSalary));
+  const avgSupplyRaw = avgNums(schools.map((s) => s.finance?.supplySpendPerPupil));
+
+  return {
+    trustUid,
+    trustName,
+    schoolCount: schools.length,
+    totalPupils,
+    regions,
+    avgAttainment8: avgNums(schools.map((s) => (s.ks4?.igcseCaveat ? null : s.ks4?.attainment8))),
+    avgContextualDelta: avgNums(schools.map((s) => s.scores.contextualDeltaA8)),
+    avgAttendancePct: avgNums(schools.map((s) => s.attendance?.overallAttendancePct)),
+    avgSuspensionRate: avgNums(schools.map((s) => s.attendance?.suspensionRate)),
+    avgPtr: avgNums(schools.map((s) => s.workforce?.pupilTeacherRatio)),
+    avgTeacherSalary: avgSalaryRaw !== null ? Math.round(avgSalaryRaw) : null,
+    avgSupplySpendPerPupil: avgSupplyRaw !== null ? Math.round(avgSupplyRaw) : null,
+    totalRevenueReserveGbp,
+    totalLiveVacancies: schools.reduce((acc, s) => acc + (s.workforce?.liveVacanciesCount ?? 0), 0),
+    schools,
+  };
+}
+
+export function getAllTrusts(): TrustSummary[] {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `${BASE_SELECT} WHERE s.status = 'Open' AND s.trust_uid IS NOT NULL AND s.trust_uid != '' ORDER BY s.trust_name ASC, COALESCE(sc.p1_academic, 0) DESC`
+    )
+    .all() as RawJoinedRow[];
+
+  const grouped = new Map<string, { name: string; schools: SchoolSummary[] }>();
+  for (const r of rows) {
+    if (!r.trust_uid || !r.trust_name) continue;
+    const entry = grouped.get(r.trust_uid) ?? { name: r.trust_name, schools: [] };
+    entry.schools.push(mapRowToSummary(r));
+    grouped.set(r.trust_uid, entry);
+  }
+
+  const summaries: TrustSummary[] = [];
+  for (const [uid, g] of grouped.entries()) {
+    const detail = summarizeTrust(uid, g.name, g.schools);
+    summaries.push({
+      trustUid: detail.trustUid,
+      trustName: detail.trustName,
+      schoolCount: detail.schoolCount,
+      totalPupils: detail.totalPupils,
+      regions: detail.regions,
+      avgAttainment8: detail.avgAttainment8,
+      avgContextualDelta: detail.avgContextualDelta,
+      avgAttendancePct: detail.avgAttendancePct,
+      avgSuspensionRate: detail.avgSuspensionRate,
+      avgPtr: detail.avgPtr,
+      avgTeacherSalary: detail.avgTeacherSalary,
+      avgSupplySpendPerPupil: detail.avgSupplySpendPerPupil,
+      totalRevenueReserveGbp: detail.totalRevenueReserveGbp,
+      totalLiveVacancies: detail.totalLiveVacancies,
+    });
+  }
+
+  summaries.sort((a, b) => b.schoolCount - a.schoolCount || (b.avgAttainment8 ?? 0) - (a.avgAttainment8 ?? 0));
+  return summaries;
+}
+
+export function getTrustByUid(uid: string): TrustDetail | null {
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `${BASE_SELECT} WHERE s.status = 'Open' AND s.trust_uid = ? ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC`
+    )
+    .all(uid) as RawJoinedRow[];
+  if (rows.length === 0) return null;
+  const schools = rows.map((r) => mapRowToSummary(r));
+  return summarizeTrust(uid, rows[0].trust_name ?? uid, schools);
 }

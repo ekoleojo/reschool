@@ -11,9 +11,11 @@ import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
 
 export function ProfileClient({ school }: { school: SchoolProfile }) {
-  const { persona, compareList, toggleCompare, isCompared } = useAppContext();
+  const { persona, compareList, toggleCompare, isCompared, toggleShortlist, isShortlisted } =
+    useAppContext();
   const isIndep = school.sector === "independent";
   const compared = isCompared(school.urn);
+  const saved = isShortlisted(school.urn);
   const compareFull = !compared && compareList.length >= 4;
   const hasRealWebsite =
     Boolean(school.websiteUrl) && !school.websiteUrl!.includes(".example.");
@@ -96,7 +98,16 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
 
             <p style={{ margin: "0 0 10px", fontSize: 13.5, color: "var(--ink-secondary)" }}>
               Headteacher: <strong>{school.headteacher ?? "Not published"}</strong> · Governance:{" "}
-              <strong>{school.trustName ?? school.laName}</strong>
+              {school.trustUid && school.trustName ? (
+                <Link
+                  href={`/trust/${school.trustUid}`}
+                  style={{ color: "var(--brand-navy)", fontWeight: 700, textDecoration: "underline" }}
+                >
+                  {school.trustName} (View MAT Report Card →)
+                </Link>
+              ) : (
+                <strong>{school.trustName ?? school.laName}</strong>
+              )}
             </p>
 
             <div className="badge-row">
@@ -123,6 +134,21 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
             </div>
 
             <div className="card-actions no-print">
+              <button
+                type="button"
+                className={`btn btn-sm ${saved ? "btn-soft" : ""}`}
+                onClick={() =>
+                  toggleShortlist({
+                    urn: school.urn,
+                    slug: school.slug,
+                    name: school.name,
+                    laName: school.laName,
+                    sector: school.sector,
+                  })
+                }
+              >
+                {saved ? "★ Saved" : "☆ Save to Shortlist"}
+              </button>
               <button
                 type="button"
                 className={`btn btn-sm ${compared ? "btn-primary" : ""}`}

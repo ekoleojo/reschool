@@ -2,7 +2,26 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { RANKING_PRESETS } from "@/lib/scoring";
-import type { Persona, PresetKey, WeightConfig } from "@/lib/types";
+import type { Persona, PresetKey, Sector, WeightConfig } from "@/lib/types";
+
+export type ShortlistStatus =
+  | "Considering"
+  | "Open Day Booked"
+  | "Applied"
+  | "Interview Scheduled"
+  | "Top Choice";
+
+export interface ShortlistEntry {
+  urn: string;
+  slug: string;
+  name: string;
+  laName: string;
+  sector: Sector;
+  status: ShortlistStatus;
+  visitDate: string;
+  notes: string;
+  checks: Record<string, boolean>;
+}
 
 interface CompareEntry {
   urn: string;
@@ -22,16 +41,42 @@ interface AppContextValue {
   removeCompare: (urn: string) => void;
   clearCompare: () => void;
   isCompared: (urn: string) => boolean;
+  shortlist: ShortlistEntry[];
+  toggleShortlist: (item: {
+    urn: string;
+    slug: string;
+    name: string;
+    laName: string;
+    sector: Sector;
+  }) => void;
+  updateShortlist: (urn: string, patch: Partial<ShortlistEntry>) => void;
+  removeShortlist: (urn: string) => void;
+  isShortlisted: (urn: string) => boolean;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 const COMPARE_KEY = "schoollens_compare_v1";
 const PERSONA_KEY = "schoollens_persona_v1";
+const SHORTLIST_KEY = "schoollens_shortlist_v1";
 
 const DEFAULT_COMPARE: CompareEntry[] = [
   { urn: "138421", name: "Oakridge Community Academy" },
   { urn: "101245", name: "St Jude's Royal Grammar School" },
   { urn: "142910", name: "Alderley Independent Senior School" },
+];
+
+const DEFAULT_SHORTLIST: ShortlistEntry[] = [
+  {
+    urn: "138421",
+    slug: "138421-oakridge-community-academy",
+    name: "Oakridge Community Academy",
+    laName: "Croydon",
+    sector: "state",
+    status: "Open Day Booked",
+    visitDate: "",
+    notes: "Strong contextual outperformance (+6.5+ vs similar peers) and Exemplary Inclusion on 2026 Ofsted Report Card. Ask about KS4 subject options and Sixth Form STEM entry.",
+    checks: { admissions: true, visit: false, send: true, curriculum: false },
+  },
 ];
 
 function safeGetStorage(key: string): string | null {
@@ -59,8 +104,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...RANKING_PRESETS.parent_balanced.weights,
   });
   const [compareList, setCompareList] = useState<CompareEntry[]>(DEFAULT_COMPARE);
+  const [shortlist, setShortlist] = useState<ShortlistEntry[]>(DEFAULT_SHORTLIST);
 
-  // Best-effort hydration from localStorage on mount without breaking if blocked
   useEffect(() => {
     const savedPersona = safeGetStorage(PERSONA_KEY);
     if (savedPersona === "teacher") {
@@ -76,6 +121,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const parsed = JSON.parse(savedCompare);
         if (Array.isArray(parsed)) {
           queueMicrotask(() => setCompareList(parsed.slice(0, 4)));
+        }
+      } catch {
+        // Ignore invalid JSON
+      }
+    }
+    const savedShortlist = safeGetStorage(SHORTLIST_KEY);
+    if (savedShortlist) {
+      try {
+        const parsed = JSON.parse(savedShortlist);
+        if (Array.isArray(parsed)) {
+          queueMicrotask(() => setShortlist(parsed));
         }
       } catch {
         // Ignore invalid JSON
@@ -132,8 +188,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearCompare = () => updateCompare(() => []);
-
   const isCompared = (urn: string) => compareList.some((item) => item.urn === urn);
+
+  const persistShortlist = (updater: (prev: ShortlistEntry[]) => ShortlistEntry[]) => {
+    setShortlist((prev) => {
+      const next = updater(prev);
+      safeSetStorage(SHORTLIST_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const toggleShortlist = (item: {
+    urn: string;
+    slug: string;
+    name: string;
+    laName: string;
+    sector: Sector;
+  }) => {
+    persistShortlist((prev) => {
+      if (prev.some((s) => s.urn === item.urn)) {
+        return prev.filter((s) => s.urn !== item.urn);
+      }
+      return [
+        {
+          ...item,
+          status: "Considering",
+          visitDate: "",
+          notes: "",
+          checks: {},
+        },
+        ...prev,
+      ];
+    });
+  };
+
+  const updateShortlist = (urn: string, patch: Partial<ShortlistEntry>) => {
+    persistShortlist((prev) =>
+      prev.map((entry) => (entry.urn === urn ? { ...entry, ...patch } : entry))
+    );
+  };
+
+  const removeShortlist = (urn: string) => {
+    persistShortlist((prev) => prev.filter((entry) => entry.urn !== urn));
+  };
+
+  const isShortlisted = (urn: string) => shortlist.some((entry) => entry.urn === urn);
 
   return (
     <AppContext.Provider
@@ -150,6 +249,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeCompare,
         clearCompare,
         isCompared,
+        shortlist,
+        toggleShortlist,
+        updateShortlist,
+        removeShortlist,
+        isShortlisted,
       }}
     >
       {children}

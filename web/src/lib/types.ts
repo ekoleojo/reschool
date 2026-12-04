@@ -51,6 +51,7 @@ export interface SchoolSummary {
   ageLow: number;
   ageHigh: number;
   hasSixthForm: boolean;
+  trustUid: string | null;
   trustName: string | null;
   headteacher: string | null;
   capacity: number | null;
@@ -210,4 +211,25 @@ export interface EtlRunItem {
   rowsChanged: number;
   notes: string | null;
   ranAt: string;
+}
+
+export interface TrustSummary {
+  trustUid: string;
+  trustName: string;
+  schoolCount: number;
+  totalPupils: number;
+  regions: string[];
+  avgAttainment8: number | null;
+  avgContextualDelta: number | null;
+  avgAttendancePct: number | null;
+  avgSuspensionRate: number | null;
+  avgPtr: number | null;
+  avgTeacherSalary: number | null;
+  avgSupplySpendPerPupil: number | null;
+  totalRevenueReserveGbp: number | null;
+  totalLiveVacancies: number;
+}
+
+export interface TrustDetail extends TrustSummary {
+  schools: SchoolSummary[];
 }

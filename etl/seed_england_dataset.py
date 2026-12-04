@@ -139,7 +139,7 @@ SEED_SCHOOLS: List[Dict[str, Any]] = [
         "urn": "139502", "laestab": "318/4009", "name": "Kingston Heath Girls' Academy",
         "sector": "state", "type": "Academy Converter", "admissions": "Non-selective",
         "gender": "Girls", "age_low": 11, "age_high": 18, "sixth": 1,
-        "trust_uid": "TR0410", "trust": "Thames Valley Schools Trust", "head": "Mrs Priya Sharma",
+        "trust_uid": "TR0142", "trust": "South London Learning Trust", "head": "Mrs Priya Sharma",
         "cap": 1150, "roll": 1120, "la": "Kingston upon Thames", "region": "London", "town": "Kingston",
         "pc": "KT1 3LP", "lat": 51.4085, "lng": -0.2964, "insp": "Ofsted",
         "ofsted": ("report_card_2025", "2026-02-10", None, [
@@ -488,7 +488,7 @@ SEED_SCHOOLS: List[Dict[str, Any]] = [
         "urn": "142110", "laestab": "373/4215", "name": "Hallam Ridge High School",
         "sector": "state", "type": "Academy Converter", "admissions": "Non-selective",
         "gender": "Mixed", "age_low": 11, "age_high": 18, "sixth": 1,
-        "trust_uid": "TR0835", "trust": "Peak District Learning Trust", "head": "Mrs Jo-Anne Fletcher",
+        "trust_uid": "TR0822", "trust": "Yorkshire Civic Trust", "head": "Mrs Jo-Anne Fletcher",
         "cap": 1580, "roll": 1550, "la": "Sheffield", "region": "Yorkshire and the Humber", "town": "Sheffield",
         "pc": "S10 3ST", "lat": 53.3772, "lng": -1.5226, "insp": "Ofsted",
         "ofsted": ("legacy_eif", "2024-02-08", "Outstanding", [
@@ -641,7 +641,7 @@ SEED_SCHOOLS: List[Dict[str, Any]] = [
         "urn": "147721", "laestab": "800/4050", "name": "Bath Avon Valley School",
         "sector": "state", "type": "Academy Converter", "admissions": "Non-selective",
         "gender": "Mixed", "age_low": 11, "age_high": 18, "sixth": 1,
-        "trust_uid": "TR0966", "trust": "Bath & Somerset Schools Trust", "head": "Mrs Sophie Bennett",
+        "trust_uid": "TR0950", "trust": "Severn Estuary Trust", "head": "Mrs Sophie Bennett",
         "cap": 1320, "roll": 1300, "la": "Bath and North East Somerset", "region": "South West", "town": "Bath",
         "pc": "BA1 5AW", "lat": 51.3894, "lng": -2.3590, "insp": "Ofsted",
         "ofsted": ("legacy_eif", "2024-03-19", "Good", [

@@ -6,7 +6,8 @@ import { useAppContext } from "./CompareContext";
 
 export function AppHeader() {
   const pathname = usePathname();
-  const { persona, setPersona, compareList, removeCompare, clearCompare } = useAppContext();
+  const { persona, setPersona, compareList, removeCompare, clearCompare, shortlist } =
+    useAppContext();
 
   const compareHref =
     compareList.length > 0
@@ -30,6 +31,12 @@ export function AppHeader() {
               Explore &amp; Rank
             </Link>
             <Link
+              href="/trusts"
+              className={`nav-link ${pathname.startsWith("/trust") ? "active" : ""}`}
+            >
+              Trusts (MATs)
+            </Link>
+            <Link
               href={compareHref}
               className={`nav-link ${pathname.startsWith("/compare") ? "active" : ""}`}
             >
@@ -39,10 +46,19 @@ export function AppHeader() {
               )}
             </Link>
             <Link
+              href="/shortlist"
+              className={`nav-link ${pathname.startsWith("/shortlist") ? "active" : ""}`}
+            >
+              <span>Shortlist</span>
+              {shortlist.length > 0 && (
+                <span className="nav-badge">{shortlist.length}</span>
+              )}
+            </Link>
+            <Link
               href="/methodology"
               className={`nav-link ${pathname.startsWith("/methodology") ? "active" : ""}`}
             >
-              Methodology &amp; Data
+              Methodology
             </Link>
           </nav>
 
