@@ -184,7 +184,12 @@ const BASE_SELECT = `
     sc.contextual_delta_a8, sc.similar_peer_median_a8, sc.similar_peers_json, sc.peer_summary
 
   FROM schools s
-  LEFT JOIN school_lineage lin ON lin.urn = s.urn AND lin.link_type = 'Predecessor'
+  LEFT JOIN (
+    SELECT urn, MIN(predecessor_urn) AS predecessor_urn, MAX(link_date) AS link_date, MAX(note) AS note
+    FROM school_lineage
+    WHERE link_type = 'Predecessor'
+    GROUP BY urn
+  ) lin ON lin.urn = s.urn
   LEFT JOIN ofsted_records o ON o.urn = s.urn AND o.is_latest = 1
   LEFT JOIN ks4_performance k4 ON k4.urn = s.urn
     AND k4.academic_year = (SELECT MAX(academic_year) FROM ks4_performance WHERE urn = s.urn)
@@ -342,7 +347,11 @@ function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null)
         }
       : null,
     demographics:
-      row.fsm6_pct !== null
+      row.fsm6_pct !== null ||
+      row.eal_pct !== null ||
+      row.sen_support_pct !== null ||
+      row.ehcp_pct !== null ||
+      row.idaci_score !== null
         ? {
             fsm6Pct: row.fsm6_pct,
             ealPct: row.eal_pct,
@@ -362,7 +371,10 @@ function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null)
           }
         : null,
     workforce:
-      row.pupil_teacher_ratio !== null
+      row.pupil_teacher_ratio !== null ||
+      row.mean_teacher_salary !== null ||
+      row.avg_sick_days !== null ||
+      row.turnover_pct !== null
         ? {
             pupilTeacherRatio: row.pupil_teacher_ratio,
             meanTeacherSalary: row.mean_teacher_salary,
@@ -482,13 +494,42 @@ export function lookupPostcode(raw: string): { postcode: string; lat: number; ln
     .get(norm) as { postcode: string; lat: number; lng: number; la_name: string | null } | undefined;
   if (exact) return { postcode: exact.postcode, lat: exact.lat, lng: exact.lng, laName: exact.la_name };
 
-  // Fallback to outcode prefix (e.g. 'CR05PL' -> 'CR0')
+  // Fallback to outcode (e.g. 'CR05PL' -> 'CR0', 'SW1A1AA' -> 'SW1A') and progressive prefix centroids
   const outcodeMatch = raw.trim().toUpperCase().match(/^([A-Z]{1,2}\d[A-Z\d]?)/);
+  const candidates: string[] = [];
   if (outcodeMatch) {
+    const oc = outcodeMatch[1];
+    candidates.push(oc);
+    if (/[A-Z]$/.test(oc) && oc.length >= 3) {
+      candidates.push(oc.slice(0, -1)); // e.g. SW1A -> SW1
+    }
+    const areaMatch = oc.match(/^([A-Z]{1,2}\d)/);
+    if (areaMatch && !candidates.includes(areaMatch[1])) {
+      candidates.push(areaMatch[1]);
+    }
+  } else if (/^[A-Z]{1,2}\d?$/.test(norm)) {
+    candidates.push(norm);
+  }
+
+  for (const prefix of candidates) {
     const out = db
       .prepare("SELECT postcode, lat, lng, la_name FROM postcodes WHERE postcode_norm = ? LIMIT 1")
-      .get(outcodeMatch[1]) as { postcode: string; lat: number; lng: number; la_name: string | null } | undefined;
+      .get(prefix) as { postcode: string; lat: number; lng: number; la_name: string | null } | undefined;
     if (out) return { postcode: out.postcode, lat: out.lat, lng: out.lng, laName: out.la_name };
+
+    const agg = db
+      .prepare(
+        "SELECT AVG(lat) AS lat, AVG(lng) AS lng, MAX(la_name) AS la_name, COUNT(*) AS cnt FROM postcodes WHERE postcode_norm LIKE ?"
+      )
+      .get(`${prefix}%`) as { lat: number | null; lng: number | null; la_name: string | null; cnt: number } | undefined;
+    if (agg && agg.cnt > 0 && agg.lat !== null && agg.lng !== null) {
+      return {
+        postcode: prefix,
+        lat: Math.round(agg.lat * 1e6) / 1e6,
+        lng: Math.round(agg.lng * 1e6) / 1e6,
+        laName: agg.la_name,
+      };
+    }
   }
   return null;
 }

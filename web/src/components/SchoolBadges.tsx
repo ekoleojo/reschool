@@ -1,5 +1,23 @@
 import type { OfstedSummary } from "@/lib/types";
 
+function formatInspDateShort(raw: string): string {
+  const s = (raw || "").trim();
+  if (!s) return "";
+  // DD/MM/YYYY -> MM/YYYY
+  const uk = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (uk) return `${uk[2]}/${uk[3]}`;
+  // YYYY-MM-DD -> YYYY-MM
+  const iso = s.match(/^(\d{4})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}`;
+  return s;
+}
+
+function formatInspYear(raw: string): string {
+  const s = (raw || "").trim();
+  const y = s.match(/(\d{4})/);
+  return y ? y[1] : s;
+}
+
 export function InspectionBadge({ ofsted }: { ofsted: OfstedSummary | null }) {
   if (!ofsted) {
     return <span className="pill pill-neutral">Inspection Pending</span>;
@@ -7,11 +25,15 @@ export function InspectionBadge({ ofsted }: { ofsted: OfstedSummary | null }) {
   if (ofsted.inspectorate === "ISI") {
     return (
       <span className="pill pill-navy">
-        ISI Inspected · {ofsted.inspectionDate.slice(0, 7)}
+        ISI Inspected{ofsted.inspectionDate ? ` · ${ofsted.inspectionDate}` : ""}
       </span>
     );
   }
   if (ofsted.frameworkVersion === "report_card_2025") {
+    const urgent =
+      ofsted.reportCardAreas?.some((a) =>
+        a.level.toLowerCase().includes("urgent")
+      ) ?? false;
     const needsAttention =
       ofsted.reportCardAreas?.some(
         (a) =>
@@ -19,13 +41,15 @@ export function InspectionBadge({ ofsted }: { ofsted: OfstedSummary | null }) {
           a.level.toLowerCase().includes("attention") ||
           a.level.toLowerCase().includes("concern")
       ) ?? false;
+    const tone = urgent ? "pill-danger" : needsAttention ? "pill-warning" : "pill-success";
+    const dt = formatInspDateShort(ofsted.inspectionDate);
     return (
-      <span className={`pill ${needsAttention ? "pill-warning" : "pill-success"}`}>
-        Ofsted Report Card · {ofsted.inspectionDate.slice(0, 7)}
+      <span className={`pill ${tone}`}>
+        Ofsted Report Card{dt ? ` · ${dt}` : ""}
       </span>
     );
   }
-  const grade = ofsted.legacyOverallGrade ?? "Judged";
+  const grade = ofsted.legacyOverallGrade ?? "Not judged";
   const tone =
     grade === "Outstanding"
       ? "pill-success"
@@ -33,10 +57,13 @@ export function InspectionBadge({ ofsted }: { ofsted: OfstedSummary | null }) {
         ? "pill-navy"
         : grade === "Requires Improvement"
           ? "pill-warning"
-          : "pill-danger";
+          : grade === "Inadequate"
+            ? "pill-danger"
+            : "pill-neutral";
+  const yr = formatInspYear(ofsted.inspectionDate);
   return (
     <span className={`pill ${tone}`}>
-      Ofsted Legacy: {grade} ({ofsted.inspectionDate.slice(0, 4)})
+      Ofsted Legacy: {grade}{yr ? ` (${yr})` : ""}
     </span>
   );
 }

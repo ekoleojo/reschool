@@ -264,35 +264,49 @@ def compute_all_scores(db_path: Path = DEFAULT_DB_PATH) -> int:
     z_eal = z_standardize({c["urn"]: c["eal"] for c in state_peer_candidates})
     z_coh = z_standardize({c["urn"]: c["log_cohort"] for c in state_peer_candidates})
 
-    peer_results: Dict[str, Tuple[float, float, List[str], str]] = {}
+    import heapq
+
+    # Pre-pack tuples (urn, a8, z_fsm, z_idaci, z_sen, z_eal, z_coh) split by selective status
+    pools: Dict[bool, List[Tuple[str, float, float, float, float, float, float]]] = {True: [], False: []}
     for c in state_peer_candidates:
         u = c["urn"]
-        pool = [o for o in state_peer_candidates if o["urn"] != u and o["selective"] == c["selective"]]
-        if not pool:
-            continue
-        scored_peers = []
-        for o in pool:
-            ou = o["urn"]
-            dist = math.sqrt(
-                2.0 * (z_fsm[u] - z_fsm[ou]) ** 2
-                + 1.5 * (z_idaci[u] - z_idaci[ou]) ** 2
-                + 1.0 * (z_sen[u] - z_sen[ou]) ** 2
-                + 1.0 * (z_eal[u] - z_eal[ou]) ** 2
-                + 0.5 * (z_coh[u] - z_coh[ou]) ** 2
-            )
-            scored_peers.append((dist, ou, o["a8"]))
-        scored_peers.sort(key=lambda x: x[0])
-        top_peers = scored_peers[: min(PEER_K, len(scored_peers))]
-        peer_median = round(statistics.median([x[2] for x in top_peers]), 1)
-        delta = round(c["a8"] - peer_median, 1)
-        peer_urns = [x[1] for x in top_peers]
-        group_label = "selective grammar" if c["selective"] else "non-selective"
-        direction = "above" if delta >= 0 else "below"
-        summary = (
-            f"{delta:+.1f} Attainment 8 points {direction} the median ({peer_median:.1f}) of "
-            f"{len(top_peers)} statistically similar {group_label} peers matched on FSM6, IDACI, SEN, and EAL."
+        pools[c["selective"]].append(
+            (u, c["a8"], z_fsm[u], z_idaci[u], z_sen[u], z_eal[u], z_coh[u])
         )
-        peer_results[u] = (delta, peer_median, peer_urns, summary)
+
+    peer_results: Dict[str, Tuple[float, float, List[str], str]] = {}
+    for is_sel, pool in pools.items():
+        if len(pool) < 2:
+            continue
+        k_eff = min(PEER_K, len(pool) - 1)
+        group_label = "selective grammar" if is_sel else "non-selective"
+        for u, ua8, uf, ui, us, ue, uc in pool:
+            top_peers = heapq.nsmallest(
+                k_eff,
+                (
+                    (
+                        2.0 * (uf - of) ** 2
+                        + 1.5 * (ui - oi) ** 2
+                        + 1.0 * (us - os_) ** 2
+                        + 1.0 * (ue - oe) ** 2
+                        + 0.5 * (uc - oc) ** 2,
+                        ou,
+                        oa8,
+                    )
+                    for ou, oa8, of, oi, os_, oe, oc in pool
+                    if ou != u
+                ),
+                key=lambda x: x[0],
+            )
+            peer_median = round(statistics.median([x[2] for x in top_peers]), 1)
+            delta = round(ua8 - peer_median, 1)
+            peer_urns = [x[1] for x in top_peers]
+            direction = "above" if delta >= 0 else "below"
+            summary = (
+                f"{delta:+.1f} Attainment 8 points {direction} the median ({peer_median:.1f}) of "
+                f"{len(top_peers)} statistically similar {group_label} peers matched on FSM6, IDACI, SEN, and EAL."
+            )
+            peer_results[u] = (delta, peer_median, peer_urns, summary)
 
     # --- Assemble & Write school_scores Atomically ---
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

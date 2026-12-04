@@ -67,23 +67,23 @@ const PERSONA_KEY = "schoollens_persona_v1";
 const SHORTLIST_KEY = "schoollens_shortlist_v1";
 
 const DEFAULT_COMPARE: CompareEntry[] = [
-  { urn: "138421", name: "Oakridge Community Academy" },
-  { urn: "101245", name: "St Jude's Royal Grammar School" },
-  { urn: "142910", name: "Alderley Independent Senior School" },
+  { urn: "135316", name: "Ashcroft Technology Academy" },
+  { urn: "136290", name: "Queen Elizabeth's School, Barnet" },
+  { urn: "100366", name: "St Paul's Girls' School" },
 ];
 
 const DEFAULT_SHORTLIST: ShortlistEntry[] = [
   {
-    urn: "138421",
-    slug: "138421-oakridge-community-academy",
-    name: "Oakridge Community Academy",
-    laName: "Croydon",
+    urn: "135316",
+    slug: "135316-ashcroft-technology-academy",
+    name: "Ashcroft Technology Academy",
+    laName: "Wandsworth",
     sector: "state",
-    status: "Open Day Booked",
+    status: "Considering",
     visitDate: "",
     notes:
-      "Strong contextual outperformance (+6.5+ vs similar peers) and Exemplary Inclusion on 2026 Ofsted Report Card. Ask about KS4 subject options and Sixth Form STEM entry.",
-    checks: { admissions: true, visit: false, send: true, curriculum: false },
+      "High-performing non-selective London academy (+18.2 Attainment 8 vs statistically similar peers) with a renewed Ofsted Report Card. Review Year 7 admissions distance and Sixth Form entry criteria.",
+    checks: { admissions: false, visit: false, send: false, curriculum: false },
   },
 ];
 

@@ -4,5 +4,9 @@ web/node_modules
 web/.next
 etl/__pycache__
 raw/
+data/raw/
+data/user-shortlists/
+data/*.sqlite-wal
+data/*.sqlite-shm
 *.log
 .DS_Store

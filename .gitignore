@@ -10,6 +10,7 @@ __pycache__/
 
 # Local raw UK Gov CSV downloads & generated artifacts
 raw/
+data/raw/
 data/*.sqlite-wal
 data/*.sqlite-shm
 data/changed_urns.json
