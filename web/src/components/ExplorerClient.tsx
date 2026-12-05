@@ -76,13 +76,15 @@ export function ExplorerClient({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [showWeights, setShowWeights] = useState(false);
+  const [poolLatched, setPoolLatched] = useState(false);
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
   const [submitTick, setSubmitTick] = useState(0);
 
   // Lazily expand from the fast 30-school SSR slice to 250 schools when sliders, map, pagination, or presets need a wider pool
   const needsExpandedPool =
     isLargeDb &&
-    (showWeights ||
+    (poolLatched ||
+      showWeights ||
       viewMode === "map" ||
       page > 1 ||
       pageSize > 15 ||
@@ -104,10 +106,13 @@ export function ExplorerClient({
   // Server-side R-Tree spatial lookup (and full FTS5 search / 250-pool expansion on demand)
   useEffect(() => {
     if (!needsServerFetch) return;
+    if (serverResult?.key === fetchKey) return;
 
     const controller = new AbortController();
-    const delayMs = submitTick > 0 || (needsExpandedPool && !query.trim() && !postcode.trim()) ? 0 : 120;
-    const timer = setTimeout(async () => {
+    const delayMs =
+      submitTick > 0 || (needsExpandedPool && !query.trim() && !postcode.trim()) ? 0 : 120;
+
+    const runFetch = async () => {
       setLoading(true);
       try {
         const sp = new URLSearchParams();
@@ -128,6 +133,9 @@ export function ExplorerClient({
         });
         if (res.ok) {
           const data = await res.json();
+          if (needsExpandedPool) {
+            setPoolLatched(true);
+          }
           setServerResult({
             key: fetchKey,
             schools: data.schools ?? [],
@@ -140,18 +148,26 @@ export function ExplorerClient({
           console.error("School search fetch failed:", err);
         }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
-    }, delayMs);
+    };
+
+    const timer = delayMs > 0 ? setTimeout(runFetch, delayMs) : null;
+    if (delayMs === 0) {
+      void runFetch();
+    }
 
     return () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       controller.abort();
     };
   }, [
     needsServerFetch,
     needsExpandedPool,
     fetchKey,
+    serverResult?.key,
     postcode,
     radius,
     isLargeDb,
