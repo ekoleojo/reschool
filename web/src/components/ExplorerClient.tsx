@@ -9,6 +9,7 @@ import {
   PILLAR_METADATA,
   RANKING_PRESETS,
 } from "@/lib/scoring";
+import type { CoverageStats } from "@/lib/queries";
 import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
@@ -31,12 +32,14 @@ const SchoolMapLibre = dynamic(
 interface ExplorerClientProps {
   initialSchools: SchoolSummary[];
   totalDbSchools: number;
+  coverageStats: CoverageStats;
   regions: string[];
 }
 
 export function ExplorerClient({
   initialSchools,
   totalDbSchools,
+  coverageStats,
   regions,
 }: ExplorerClientProps) {
   const {
@@ -251,37 +254,56 @@ export function ExplorerClient({
         <div>
           <h1 className="hero-title">
             {persona === "parent"
-              ? "Review England secondary schools before admission"
-              : "Evaluate England secondary schools before recruitment"}
+              ? "Every official record on every secondary school in England—decoded for families, students, and educators."
+              : "Every official record on every secondary school in England—decoded before you apply or teach."}
           </h1>
           <p className="hero-lead">
             {persona === "parent"
-              ? "Aggregated by URN across DfE Attainment 8, A-Level, Admissions oversubscription, Attendance, Ofsted Report Cards, and ISI independent profiles."
-              : "Inspect pupil-to-teacher ratios, mean salaries, supply-spend churn signals, behaviour climate, revenue reserves, and Ofsted Report Cards before applying."}
+              ? "Choosing a school for your child, tracking GCSE & A-Level outcomes as a student, or deciding where to teach next shouldn't mean wrestling with dense government spreadsheets and scattered PDFs. ReSchool (reschool.uk) unifies verified DfE, Ofsted, and workforce records by official 6-digit URN—giving you the complete picture of academic progress, school culture, and financial health in seconds."
+              : "Schools where staff thrive are schools where pupils thrive. Inspect staffing, workload & stability, pupil-to-teacher ratios, pay, supply-agency spend, behaviour climate, and Multi-Academy Trust trends by 6-digit URN before accepting an interview or signing a contract."}
           </p>
         </div>
-        <div className="segmented" role="group" aria-label="View layout">
-          <button
-            id="view-mode-list"
-            type="button"
-            onClick={() => setViewMode("list")}
-            className={`seg-btn ${viewMode === "list" ? "active" : ""}`}
+        <div className="card-actions" style={{ alignItems: "center" }}>
+          <a href="#school-explorer" className="btn btn-primary btn-sm">
+            Explore Schools ↓
+          </a>
+          <Link
+            href={
+              compareList.length > 0
+                ? `/compare?urns=${compareList.map((c) => c.urn).join(",")}`
+                : "/compare"
+            }
+            className="btn btn-soft btn-sm"
           >
-            Ranked List
-          </button>
-          <button
-            id="view-mode-map"
-            type="button"
-            onClick={() => setViewMode("map")}
-            className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
-          >
-            UK Street Map
-          </button>
+            Compare Side-by-Side
+          </Link>
+        </div>
+      </section>
+
+      {/* LIVE COVERAGE STRIP */}
+      <section className="stat-grid-3" aria-label="Live England secondary school coverage">
+        <div className="kpi-cell" style={{ background: "var(--bg-surface)" }}>
+          <div className="kpi-label">Secondary School Profiles</div>
+          <div className="kpi-val mono">{coverageStats.totalSchools.toLocaleString()}</div>
+          <div className="kpi-sub">
+            {coverageStats.stateSchools.toLocaleString()} state-funded &amp;{" "}
+            {coverageStats.independentSchools.toLocaleString()} independent across England
+          </div>
+        </div>
+        <div className="kpi-cell" style={{ background: "var(--bg-surface)" }}>
+          <div className="kpi-label">Multi-Academy Trusts</div>
+          <div className="kpi-val mono">{coverageStats.totalTrusts.toLocaleString()}</div>
+          <div className="kpi-sub">Trust-wide academic, financial &amp; staffing rollups</div>
+        </div>
+        <div className="kpi-cell" style={{ background: "var(--bg-surface)" }}>
+          <div className="kpi-label">Official UK Government Datasets</div>
+          <div className="kpi-val mono">{coverageStats.datasetsCount}</div>
+          <div className="kpi-sub">Unified by 6-digit URN &amp; updated daily</div>
         </div>
       </section>
 
       {/* SEARCH & FILTER BAR */}
-      <section className="panel" aria-label="Search and filter schools">
+      <section id="school-explorer" className="panel" aria-label="Search and filter schools">
         <div className="filter-grid">
           <input
             id="search-query"
@@ -380,19 +402,40 @@ export function ExplorerClient({
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => setShowWeights((v) => !v)}
-          >
-            {showWeights ? "Hide Ranking Weights" : "Customise Ranking Weights"}
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <div className="segmented" role="group" aria-label="View layout">
+              <button
+                id="view-mode-list"
+                type="button"
+                onClick={() => setViewMode("list")}
+                className={`seg-btn ${viewMode === "list" ? "active" : ""}`}
+              >
+                Ranked List
+              </button>
+              <button
+                id="view-mode-map"
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
+              >
+                UK Street Map
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setShowWeights((v) => !v)}
+            >
+              {showWeights ? "Hide Ranking Builder" : "Build Your Own Ranking"}
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* CUSTOM WEIGHTED RANKER */}
+      {/* BUILD YOUR OWN RANKING */}
       {showWeights && (
-        <section className="panel" aria-label="Custom weighted ranking controls">
+        <section className="panel" aria-label="Build your own ranking controls">
           <div
             style={{
               display: "flex",
@@ -466,7 +509,7 @@ export function ExplorerClient({
         <strong>2025/26 DfE Accountability Note:</strong> Progress 8 cannot be calculated
         nationally for 2024/25 or 2025/26 GCSE cohorts (2020–21 primary KS2 SATs were
         cancelled). Rankings use 2025/26 Attainment 8, English &amp; Maths 5+, EBacc, and{" "}
-        <strong>Statistically Similar Peer Benchmarks</strong> alongside each school&apos;s
+        <strong>Fair Comparison (Similar Peers)</strong> benchmarks alongside each school&apos;s
         last published 2023/24 Progress 8.
       </div>
 

@@ -58,8 +58,8 @@ export default function MethodologyPage() {
             <strong>1. Progress 8 Pause (2024/25 &amp; 2025/26):</strong> Because primary KS2 SATs
             were cancelled in 2020 and 2021, DfE cannot publish Progress 8 for 2025 or 2026 GCSE
             cohorts. We surface each school&apos;s last published 2023/24 Progress 8 alongside{" "}
-            <strong>Statistically Similar Peer Benchmarks</strong> (matched on FSM6, IDACI, SEN,
-            EAL, and selective policy).
+            <strong>Fair Comparison (Similar Peers)</strong> benchmarks (matched on FSM6, IDACI,
+            SEN, EAL, and selective policy).
           </div>
           <div className="callout callout-info">
             <strong>2. Ofsted Report Cards (Nov 2025+):</strong> Ofsted abolished single-word
@@ -79,7 +79,7 @@ export default function MethodologyPage() {
 
       {/* Presets Reference */}
       <section className="panel">
-        <h2 className="section-heading">Default Persona Weight Presets</h2>
+        <h2 className="section-heading">Build Your Own Ranking — Default Persona Weight Presets</h2>
         <div className="table-wrap">
           <table className="compare-table">
             <thead>
@@ -90,7 +90,7 @@ export default function MethodologyPage() {
                 <th>Attend. &amp; Behav.</th>
                 <th>Inclusion</th>
                 <th>Parent View</th>
-                <th>Workforce &amp; Fin.</th>
+                <th>Staffing &amp; Fin.</th>
               </tr>
             </thead>
             <tbody>
@@ -115,7 +115,7 @@ export default function MethodologyPage() {
 
       {/* Live Data Freshness from SQLite */}
       <section className="panel">
-        <h2 className="section-heading">Live Data Source Freshness &amp; ETL Audit Log</h2>
+        <h2 className="section-heading">Data Freshness &amp; Audit Log</h2>
         <div className="table-wrap" style={{ marginBottom: 16 }}>
           <table className="compare-table">
             <thead>

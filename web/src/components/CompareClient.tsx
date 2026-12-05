@@ -110,7 +110,7 @@ const ROWS: CompareRow[] = [
     englandAvg: `${ENGLAND_BENCHMARKS.russellGroupPct}%`,
   },
   {
-    group: "Admissions, Attendance & Parent View",
+    group: "Chances of Getting In, Attendance & Parent View",
     label: "1st-Pref Offer Rate",
     display: (s) =>
       s.admissions?.firstPrefOfferPct != null ? `${s.admissions.firstPrefOfferPct}%` : "Independent",
@@ -147,7 +147,7 @@ const ROWS: CompareRow[] = [
     englandAvg: `${ENGLAND_BENCHMARKS.recommendPct}%`,
   },
   {
-    group: "Teacher Workforce & Financial Health",
+    group: "Staffing, Workload & Stability",
     label: "Pupil : Teacher Ratio",
     display: (s) =>
       s.workforce?.pupilTeacherRatio != null

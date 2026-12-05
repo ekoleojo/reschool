@@ -35,7 +35,7 @@ export const PILLAR_METADATA: Array<{
   { key: "p3", label: "Attendance & Behaviour", short: "Attend. & Behav.", color: "#157355" },
   { key: "p4", label: "Inclusion & Equity", short: "Inclusion", color: "#B36B15" },
   { key: "p5", label: "Parent Sentiment (Parent View)", short: "Parent View", color: "#6E5494" },
-  { key: "p6", label: "Workforce & Financial Health", short: "Workforce & Fin.", color: "#9E3B33" },
+  { key: "p6", label: "Staffing, Workload & Stability", short: "Staffing & Fin.", color: "#9E3B33" },
 ];
 
 export const RANKING_PRESETS: Record<

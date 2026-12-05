@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s | ReSchool",
   },
   description:
-    "Compare England state-funded and independent secondary schools by URN using official DfE GCSE Attainment 8, A-Level, Admissions, Attendance, Ofsted Report Cards, Workforce, and Multi-Academy Trust data.",
+    "Every official record on every secondary school in England—decoded for parents, students, and teachers. Compare 4,679 schools and 1,194 Multi-Academy Trusts by 6-digit URN using verified DfE, Ofsted, and workforce data.",
   keywords: [
     "UK secondary school comparison",
     "England secondary school rankings",
@@ -51,13 +51,13 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: "ReSchool (reschool.uk) — Research & Review England Secondary Schools",
     description:
-      "Compare 4,679 England secondary schools and 1,194 Multi-Academy Trusts using official DfE, Ofsted, and ONS open datasets.",
+      "Every official record on every secondary school in England—decoded for families, students, and educators across 4,679 schools and 1,194 Multi-Academy Trusts.",
   },
   twitter: {
     card: "summary_large_image",
     title: "ReSchool (reschool.uk) — Research & Review England Secondary Schools",
     description:
-      "Transparent UK secondary school data, rankings, Ofsted Report Cards, and teacher workforce insights across England.",
+      "Every official record on every secondary school in England—decoded for families, students, and educators.",
   },
   robots: {
     index: true,
@@ -127,15 +127,20 @@ export default function RootLayout({
           <footer className="site-footer">
             <div className="container footer-inner">
               <div>
-                <strong>ReSchool</strong> (<span className="mono">reschool.uk</span>) · Research
-                &amp; review England secondary schools for parents and teachers.
+                <strong>ReSchool</strong> (<span className="mono">reschool.uk</span>) · Independent
+                secondary school intelligence for parents, students, teachers, and school leaders
+                across England.
               </div>
               <nav className="footer-links" aria-label="Site and legal links">
+                <Link href="/compare">Compare Schools Side-by-Side</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/trusts">Browse MAT Directory</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/methodology">Ranking Methodology &amp; Data Freshness Audit Log</Link>
+                <span aria-hidden="true">·</span>
                 <Link href="/about">About Us</Link>
                 <span aria-hidden="true">·</span>
                 <Link href="/contact">Contact Us</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/methodology">Methodology</Link>
                 <span aria-hidden="true">·</span>
                 <Link href="/privacy">Privacy Policy</Link>
                 <span aria-hidden="true">·</span>

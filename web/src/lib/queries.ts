@@ -433,8 +433,17 @@ export interface SearchParams {
   offset?: number;
 }
 
+export interface CoverageStats {
+  totalSchools: number;
+  stateSchools: number;
+  independentSchools: number;
+  totalTrusts: number;
+  datasetsCount: number;
+}
+
 let qCacheVer = "";
 let cachedTotalOpen: number | null = null;
+let cachedCoverageStats: CoverageStats | null = null;
 let cachedRegions: string[] | null = null;
 let cachedTrusts: TrustSummary[] | null = null;
 const cachedDefaultSearch = new Map<number, { schools: SchoolSummary[]; totalMatched: number }>();
@@ -444,6 +453,7 @@ function ensureQueryCacheFresh(): void {
   if (ver !== qCacheVer) {
     qCacheVer = ver;
     cachedTotalOpen = null;
+    cachedCoverageStats = null;
     cachedRegions = null;
     cachedTrusts = null;
     cachedDefaultSearch.clear();
@@ -461,16 +471,48 @@ export function getTotalOpenSchools(): number {
   return cachedTotalOpen;
 }
 
+export function getCoverageStats(): CoverageStats {
+  ensureQueryCacheFresh();
+  if (cachedCoverageStats !== null) return cachedCoverageStats;
+  const db = getDb();
+  const schoolRow = db
+    .prepare(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN sector = 'state' THEN 1 ELSE 0 END) AS state_cnt,
+        SUM(CASE WHEN sector = 'independent' THEN 1 ELSE 0 END) AS indep_cnt,
+        COUNT(DISTINCT CASE WHEN trust_uid IS NOT NULL AND trust_uid != '' THEN trust_uid END) AS trusts_cnt
+       FROM schools
+       WHERE status = 'Open'`
+    )
+    .get() as {
+    total: number;
+    state_cnt: number | null;
+    indep_cnt: number | null;
+    trusts_cnt: number | null;
+  };
+  cachedTotalOpen = schoolRow.total;
+  cachedCoverageStats = {
+    totalSchools: schoolRow.total,
+    stateSchools: schoolRow.state_cnt ?? 0,
+    independentSchools: schoolRow.indep_cnt ?? 0,
+    totalTrusts: schoolRow.trusts_cnt ?? 0,
+    datasetsCount: 10,
+  };
+  return cachedCoverageStats;
+}
+
 export function getHomeInitialData(limit = 30): {
   schools: SchoolSummary[];
   totalOpenSchools: number;
+  coverageStats: CoverageStats;
   regions: string[];
 } {
   ensureQueryCacheFresh();
-  const totalOpenSchools = getTotalOpenSchools();
+  const coverageStats = getCoverageStats();
   const regions = getRegions();
   const { schools } = searchSchools({ limit });
-  return { schools, totalOpenSchools, regions };
+  return { schools, totalOpenSchools: coverageStats.totalSchools, coverageStats, regions };
 }
 
 export function searchSchoolAutocomplete(

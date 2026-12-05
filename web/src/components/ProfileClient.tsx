@@ -602,7 +602,7 @@ function AdmissionsCard({ school }: { school: SchoolProfile }) {
     return (
       <section className="panel">
         <h2 className="section-heading">
-          <span>Admissions &amp; Oversubscription</span>
+          <span>Chances of Getting In</span>
           <span className="pill pill-neutral">Independent Direct Entry</span>
         </h2>
         <p style={{ margin: 0, fontSize: 13, color: "var(--ink-secondary)" }}>
@@ -620,7 +620,7 @@ function AdmissionsCard({ school }: { school: SchoolProfile }) {
   return (
     <section className="panel">
       <h2 className="section-heading">
-        <span>Admissions &amp; Oversubscription ({a.entryYear} Entry)</span>
+        <span>Chances of Getting In ({a.entryYear} Entry)</span>
         <span
           className={`pill ${(a.oversubscriptionRatio ?? 0) > 1.5 ? "pill-warning" : "pill-success"}`}
         >
@@ -776,7 +776,7 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
     return (
       <section className="panel">
         <h2 className="section-heading">
-          <span>Teacher Recruitment, Pay &amp; Finance</span>
+          <span>Staffing, Workload &amp; Stability</span>
           <span className="pill pill-neutral">State-Only Dataset</span>
         </h2>
         <p style={{ margin: 0, fontSize: 13, color: "var(--ink-secondary)" }}>
@@ -798,7 +798,7 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
   return (
     <section className="panel">
       <h2 className="section-heading">
-        <span>Teacher Recruitment &amp; Financial Health</span>
+        <span>Staffing, Workload &amp; Stability</span>
         <span className={`pill ${highRisk ? "pill-danger" : "pill-success"}`}>
           {highRisk ? "Workload / Churn Signal" : "Stable Workforce"}
         </span>
@@ -881,7 +881,7 @@ function PeersInclusionCard({ school }: { school: SchoolProfile }) {
   return (
     <section className="panel">
       <h2 className="section-heading">
-        <span>Inclusion, Context &amp; Statistically Similar Peers</span>
+        <span>Fair Comparison (Similar Peers) &amp; Inclusion</span>
         <ContextualDeltaBadge delta={school.scores.contextualDeltaA8} />
       </h2>
 
