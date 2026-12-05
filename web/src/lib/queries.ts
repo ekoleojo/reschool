@@ -10,6 +10,8 @@ import type {
   SchoolProfile,
   SchoolSummary,
   SimilarPeerCard,
+  SitemapSchoolEntry,
+  SiteUpdateHubData,
   TrustDetail,
   TrustSummary,
 } from "./types";
@@ -447,6 +449,9 @@ let cachedTotalOpen: number | null = null;
 let cachedCoverageStats: CoverageStats | null = null;
 let cachedRegions: string[] | null = null;
 let cachedTrusts: TrustSummary[] | null = null;
+let cachedDataFreshness: DataFreshnessItem[] | null = null;
+let cachedSitemapSchools: SitemapSchoolEntry[] | null = null;
+let cachedSiteUpdatesHub: SiteUpdateHubData | null = null;
 const cachedDefaultSearch = new Map<number, { schools: SchoolSummary[]; totalMatched: number }>();
 
 function ensureQueryCacheFresh(): void {
@@ -457,6 +462,9 @@ function ensureQueryCacheFresh(): void {
     cachedCoverageStats = null;
     cachedRegions = null;
     cachedTrusts = null;
+    cachedDataFreshness = null;
+    cachedSitemapSchools = null;
+    cachedSiteUpdatesHub = null;
     cachedDefaultSearch.clear();
   }
 }
@@ -842,31 +850,7 @@ function buildOfficialUpdatesFeed(
     });
   }
 
-  // 2. GIAS Live Register Sync
-  const giasFresh = freshnessBySource.get("gias");
-  const giasDate = parseFlexibleDate(giasFresh?.lastSyncedAt) ?? {
-    dateLabel: "Dec 2026",
-    sortKey: "2026-12-04",
-  };
-  const giasParts: string[] = [
-    `Confirmed Open status (${summary.schoolType})`,
-    summary.roll ? `${summary.roll.toLocaleString()} pupils on roll` : "",
-    summary.headteacher ? `headteacher ${summary.headteacher}` : "",
-    summary.trustName ? `trust: ${summary.trustName}` : "",
-  ].filter(Boolean);
-  events.push({
-    id: `gias-${summary.urn}`,
-    dateLabel: giasDate.dateLabel,
-    sortKey: giasDate.sortKey,
-    category: "register",
-    categoryLabel: "GIAS Register",
-    title: `Official GIAS register verified (URN ${summary.urn})`,
-    detail: `${giasParts.join(" · ")}.`,
-    sourceLabel: "Official GIAS Record ↗",
-    sourceUrl: `https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${summary.urn}`,
-  });
-
-  // 3. Ofsted Report Card / Legacy EIF / ISI Inspection
+  // 2. Ofsted Report Card / Legacy EIF / ISI Inspection
   if (summary.ofsted) {
     const o = summary.ofsted;
     const parsed = parseFlexibleDate(o.inspectionDate);
@@ -1160,6 +1144,12 @@ export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
     changeEvents
   );
 
+  const giasSyncRaw = freshnessBySource.get("gias")?.lastSyncedAt;
+  const giasParsed = parseFlexibleDate(giasSyncRaw);
+  const giasVerifiedAt = giasParsed?.dateLabel ?? "Dec 2026";
+  const lastSubstantiveUpdate =
+    officialUpdates[0]?.sortKey ?? giasParsed?.sortKey ?? "2026-10-18";
+
   let similarPeers: SimilarPeerCard[] = [];
   if (row.similar_peers_json) {
     try {
@@ -1194,6 +1184,8 @@ export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
     admissionsHistory,
     similarPeers,
     officialUpdates,
+    lastSubstantiveUpdate,
+    giasVerifiedAt,
   };
 }
 
@@ -1221,14 +1213,17 @@ export function getRegions(): string[] {
 }
 
 export function getDataFreshness(): DataFreshnessItem[] {
+  ensureQueryCacheFresh();
+  if (cachedDataFreshness !== null) return cachedDataFreshness;
   const db = getDb();
-  return db
+  cachedDataFreshness = db
     .prepare(
       `SELECT source_key AS sourceKey, label, snapshot_label AS snapshotLabel,
               last_synced_at AS lastSyncedAt, source_url AS sourceUrl
        FROM data_freshness ORDER BY source_key ASC`
     )
     .all() as DataFreshnessItem[];
+  return cachedDataFreshness;
 }
 
 export function getRecentEtlRuns(): EtlRunItem[] {
@@ -1340,6 +1335,193 @@ export function getSitemapSchoolSlugs(): Array<{ slug: string; urn: string }> {
   return db
     .prepare("SELECT slug, urn FROM schools WHERE status = 'Open' ORDER BY urn ASC")
     .all() as Array<{ slug: string; urn: string }>;
+}
+
+export function getSitemapSchoolEntries(): SitemapSchoolEntry[] {
+  ensureQueryCacheFresh();
+  if (cachedSitemapSchools !== null) return cachedSitemapSchools;
+
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT
+        s.urn,
+        s.slug,
+        (SELECT inspection_date FROM ofsted_records WHERE urn = s.urn ORDER BY inspection_date DESC LIMIT 1) AS ofsted_date,
+        (SELECT MAX(academic_year) FROM ks4_performance WHERE urn = s.urn) AS ks4_year,
+        (SELECT MAX(academic_year) FROM ks5_performance WHERE urn = s.urn) AS ks5_year,
+        (SELECT MAX(entry_year) FROM admissions WHERE urn = s.urn) AS adm_year,
+        (SELECT MAX(academic_year) FROM attendance_exclusions WHERE urn = s.urn) AS att_year,
+        (SELECT MAX(snapshot_date) FROM parent_view WHERE urn = s.urn) AS pv_snap,
+        (SELECT live_vacancies_count FROM workforce WHERE urn = s.urn ORDER BY academic_year DESC LIMIT 1) AS vacancies,
+        (SELECT MAX(detected_at) FROM school_change_events WHERE urn = s.urn) AS change_at
+       FROM schools s
+       WHERE s.status = 'Open'
+       ORDER BY s.urn ASC`
+    )
+    .all() as Array<{
+    urn: string;
+    slug: string;
+    ofsted_date: string | null;
+    ks4_year: string | null;
+    ks5_year: string | null;
+    adm_year: number | null;
+    att_year: string | null;
+    pv_snap: string | null;
+    vacancies: number | null;
+    change_at: string | null;
+  }>;
+
+  const entries: SitemapSchoolEntry[] = rows.map((r) => {
+    const candidates: string[] = [];
+
+    const ch = parseFlexibleDate(r.change_at);
+    if (ch) candidates.push(ch.sortKey);
+
+    const of = parseFlexibleDate(r.ofsted_date);
+    if (of) candidates.push(of.sortKey);
+
+    if (r.vacancies && r.vacancies > 0) {
+      candidates.push("2026-11-12");
+    }
+
+    if (r.ks4_year) {
+      const endY = academicYearEndYear(r.ks4_year);
+      if (endY) candidates.push(r.ks4_year === "2025/26" ? `${endY}-10-18` : `${endY + 1}-02-18`);
+    }
+
+    if (r.pv_snap) {
+      const pv = parseFlexibleDate(r.pv_snap);
+      if (pv) candidates.push(pv.sortKey);
+    }
+
+    if (r.att_year) {
+      const endY = academicYearEndYear(r.att_year);
+      if (endY) candidates.push(`${endY}-07-20`);
+    }
+
+    if (r.adm_year) {
+      candidates.push(`${r.adm_year}-06-15`);
+    }
+
+    if (r.ks5_year) {
+      const endY = academicYearEndYear(r.ks5_year);
+      if (endY) candidates.push(`${endY}-10-16`);
+    }
+
+    candidates.sort((a, b) => b.localeCompare(a));
+    return {
+      urn: r.urn,
+      slug: r.slug,
+      lastModified: candidates[0] ?? "2026-06-05",
+    };
+  });
+
+  cachedSitemapSchools = entries;
+  return cachedSitemapSchools;
+}
+
+export function getSiteUpdatesHubData(): SiteUpdateHubData {
+  ensureQueryCacheFresh();
+  if (cachedSiteUpdatesHub !== null) return cachedSiteUpdatesHub;
+
+  const db = getDb();
+  const totalSchools = getTotalOpenSchools();
+  const nationalReleases = getDataFreshness();
+
+  // Pull all Nov 2025+ Ofsted Report Cards and sort by parsed ISO inspection date descending
+  const rawReportCards = db
+    .prepare(
+      `SELECT
+        s.urn, s.slug, s.name, s.la_name AS laName, s.region,
+        o.inspection_date AS inspectionDate, o.safeguarding_met AS safeguardingMet,
+        o.report_url AS reportUrl
+       FROM ofsted_records o
+       JOIN schools s ON s.urn = o.urn
+       WHERE s.status = 'Open' AND o.framework_version = 'report_card_2025'`
+    )
+    .all() as Array<{
+    urn: string;
+    slug: string;
+    name: string;
+    laName: string;
+    region: string;
+    inspectionDate: string | null;
+    safeguardingMet: number | null;
+    reportUrl: string | null;
+  }>;
+
+  const parsedReportCards = rawReportCards
+    .map((r) => {
+      const p = parseFlexibleDate(r.inspectionDate);
+      return {
+        urn: r.urn,
+        slug: r.slug,
+        name: r.name,
+        laName: r.laName,
+        region: r.region,
+        inspectionDate: r.inspectionDate ?? "Recent",
+        inspectionIso: p?.sortKey ?? "2025-11-01",
+        safeguardingMet: r.safeguardingMet === null ? null : Boolean(r.safeguardingMet),
+        reportUrl: r.reportUrl,
+      };
+    })
+    .sort((a, b) => b.inspectionIso.localeCompare(a.inspectionIso) || a.name.localeCompare(b.name));
+
+  // Active teaching vacancies summary + top 25 schools
+  const vacStats = db
+    .prepare(
+      `SELECT COUNT(*) AS cnt, COALESCE(SUM(w.live_vacancies_count), 0) AS total
+       FROM workforce w
+       JOIN schools s ON s.urn = w.urn
+       WHERE s.status = 'Open' AND w.live_vacancies_count > 0`
+    )
+    .get() as { cnt: number; total: number };
+
+  const activeVacancySchools = db
+    .prepare(
+      `SELECT
+        s.urn, s.slug, s.name, s.la_name AS laName, s.region,
+        w.live_vacancies_count AS liveVacanciesCount,
+        w.pupil_teacher_ratio AS pupilTeacherRatio,
+        w.mean_teacher_salary AS meanTeacherSalary
+       FROM workforce w
+       JOIN schools s ON s.urn = w.urn
+       WHERE s.status = 'Open' AND w.live_vacancies_count > 0
+       ORDER BY w.live_vacancies_count DESC, w.mean_teacher_salary DESC, s.name ASC
+       LIMIT 25`
+    )
+    .all() as SiteUpdateHubData["activeVacancySchools"];
+
+  const recentChangeEvents = db
+    .prepare(
+      `SELECT
+        e.event_id AS eventId, e.urn, s.slug, s.name AS schoolName, s.la_name AS laName,
+        e.event_type AS eventType, e.summary, e.detected_at AS detectedAt
+       FROM school_change_events e
+       JOIN schools s ON s.urn = e.urn
+       WHERE s.status = 'Open'
+       ORDER BY e.detected_at DESC
+       LIMIT 25`
+    )
+    .all() as SiteUpdateHubData["recentChangeEvents"];
+
+  const latestSync = getLatestSyncDate().toISOString();
+
+  cachedSiteUpdatesHub = {
+    generatedAt: latestSync,
+    counts: {
+      totalSchools,
+      reportCardCount: parsedReportCards.length,
+      vacancySchoolCount: vacStats.cnt,
+      totalVacancies: vacStats.total,
+    },
+    recentReportCards: parsedReportCards.slice(0, 30),
+    activeVacancySchools,
+    recentChangeEvents,
+    nationalReleases,
+  };
+  return cachedSiteUpdatesHub;
 }
 
 export function getSitemapTrustUids(): string[] {

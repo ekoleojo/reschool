@@ -214,6 +214,56 @@ export interface SchoolProfile extends SchoolSummary {
   admissionsHistory: AdmissionsHistoryPoint[];
   similarPeers: SimilarPeerCard[];
   officialUpdates: OfficialUpdateEvent[];
+  lastSubstantiveUpdate: string;
+  giasVerifiedAt: string;
+}
+
+export interface SitemapSchoolEntry {
+  slug: string;
+  urn: string;
+  lastModified: string;
+}
+
+export interface SiteUpdateHubData {
+  generatedAt: string;
+  counts: {
+    totalSchools: number;
+    reportCardCount: number;
+    vacancySchoolCount: number;
+    totalVacancies: number;
+  };
+  recentReportCards: Array<{
+    urn: string;
+    slug: string;
+    name: string;
+    laName: string;
+    region: string;
+    inspectionDate: string;
+    inspectionIso: string;
+    safeguardingMet: boolean | null;
+    reportUrl: string | null;
+  }>;
+  activeVacancySchools: Array<{
+    urn: string;
+    slug: string;
+    name: string;
+    laName: string;
+    region: string;
+    liveVacanciesCount: number;
+    pupilTeacherRatio: number | null;
+    meanTeacherSalary: number | null;
+  }>;
+  recentChangeEvents: Array<{
+    eventId: number;
+    urn: string;
+    slug: string;
+    schoolName: string;
+    laName: string;
+    eventType: string;
+    summary: string;
+    detectedAt: string;
+  }>;
+  nationalReleases: DataFreshnessItem[];
 }
 
 export interface DataFreshnessItem {

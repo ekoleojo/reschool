@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import {
   getLatestSyncDate,
-  getSitemapSchoolSlugs,
+  getSitemapSchoolEntries,
   getSitemapTrustUids,
 } from "@/lib/queries";
 import { getSiteUrl } from "@/lib/site";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = getSiteUrl();
   const lastModified = getLatestSyncDate();
-  const schools = getSitemapSchoolSlugs();
+  const schools = getSitemapSchoolEntries();
   const trustUids = getSitemapTrustUids();
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -20,6 +20,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 1.0,
+    },
+    {
+      url: `${baseUrl}/updates`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.9,
     },
     {
       url: `${baseUrl}/compare`,
@@ -73,7 +79,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const schoolRoutes: MetadataRoute.Sitemap = schools.map((s) => ({
     url: `${baseUrl}/school/${s.slug}`,
-    lastModified,
+    lastModified: new Date(s.lastModified),
     changeFrequency: "monthly",
     priority: 0.9,
   }));

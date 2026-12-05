@@ -43,6 +43,9 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: "/",
+    types: {
+      "application/rss+xml": "/updates/feed.xml",
+    },
   },
   openGraph: {
     type: "website",
@@ -135,6 +138,8 @@ export default function RootLayout({
                 <Link href="/compare">Compare Schools Side-by-Side</Link>
                 <span aria-hidden="true">·</span>
                 <Link href="/trusts">Browse MAT Directory</Link>
+                <span aria-hidden="true">·</span>
+                <Link href="/updates">Latest School Releases</Link>
                 <span aria-hidden="true">·</span>
                 <Link href="/methodology">Ranking Methodology &amp; Data Freshness Audit Log</Link>
                 <span aria-hidden="true">·</span>

@@ -56,12 +56,14 @@ interface OfficialUpdatesFeedProps {
   updates: OfficialUpdateEvent[];
   schoolName: string;
   urn: string;
+  giasVerifiedAt: string;
 }
 
 export function OfficialUpdatesFeed({
   updates,
   schoolName,
   urn,
+  giasVerifiedAt,
 }: OfficialUpdatesFeedProps) {
   const [selectedCategory, setSelectedCategory] = useState<OfficialUpdateCategory | "all">("all");
   const [expanded, setExpanded] = useState(false);
@@ -79,8 +81,6 @@ export function OfficialUpdatesFeed({
         : updates.filter((u) => u.category === selectedCategory),
     [updates, selectedCategory]
   );
-
-  const visible = expanded ? filtered : filtered.slice(0, 5);
 
   if (updates.length === 0) return null;
 
@@ -151,12 +151,16 @@ export function OfficialUpdatesFeed({
         </div>
       )}
 
-      {/* Structured Timeline */}
+      {/* Structured Timeline — ALL items rendered in initial SSR HTML for full search indexing */}
       <ol className="updates-timeline">
-        {visible.map((ev) => {
+        {filtered.map((ev, idx) => {
           const st = CATEGORY_STYLE[ev.category];
+          const isCollapsedExtra = !expanded && idx >= 5;
           return (
-            <li key={ev.id} className="update-row">
+            <li
+              key={ev.id}
+              className={`update-row ${isCollapsedExtra ? "update-row-collapsed" : ""}`}
+            >
               <span
                 className="update-dot"
                 style={{ backgroundColor: st.color }}
@@ -164,7 +168,9 @@ export function OfficialUpdatesFeed({
               />
               <div className="update-content">
                 <div className="update-meta">
-                  <span className="update-date mono">{ev.dateLabel}</span>
+                  <time className="update-date mono" dateTime={ev.sortKey}>
+                    {ev.dateLabel}
+                  </time>
                   <span
                     className="update-cat-badge"
                     style={{
@@ -203,37 +209,60 @@ export function OfficialUpdatesFeed({
           justifyContent: "space-between",
           alignItems: "center",
           gap: 10,
-          paddingTop: 4,
+          paddingTop: 6,
+          borderTop: "1px solid var(--border-hairline)",
         }}
       >
-        {filtered.length > 5 ? (
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded
-              ? "Show fewer updates"
-              : `Show all ${filtered.length} official updates`}
-          </button>
-        ) : (
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+          {filtered.length > 5 && (
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setExpanded((v) => !v)}
+            >
+              {expanded
+                ? "Show fewer updates"
+                : `Show all ${filtered.length} official updates`}
+            </button>
+          )}
           <span style={{ fontSize: 12, color: "var(--ink-muted)" }}>
-            Showing {filtered.length} verified public{" "}
-            {filtered.length === 1 ? "release" : "releases"}
+            Official GIAS register verified: <strong className="mono">{giasVerifiedAt}</strong>{" "}
+            ·{" "}
+            <a
+              href={`https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${urn}`}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: "var(--brand-navy)", textDecoration: "underline", fontWeight: 600 }}
+            >
+              URN {urn} on GIAS ↗
+            </a>
           </span>
-        )}
+        </div>
 
-        <Link
-          href="/methodology"
-          style={{
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: "var(--brand-navy)",
-            textDecoration: "underline",
-          }}
-        >
-          View full Data Freshness &amp; Audit Log →
-        </Link>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 14 }}>
+          <Link
+            href="/updates"
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "var(--brand-navy)",
+              textDecoration: "underline",
+            }}
+          >
+            Latest England School Releases →
+          </Link>
+          <Link
+            href="/methodology"
+            style={{
+              fontSize: 12.5,
+              fontWeight: 600,
+              color: "var(--ink-secondary)",
+              textDecoration: "underline",
+            }}
+          >
+            Data Freshness &amp; Audit Log
+          </Link>
+        </div>
       </div>
     </section>
   );

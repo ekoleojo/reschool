@@ -10,6 +10,7 @@ import type { SchoolProfile } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { OfficialUpdatesFeed } from "./OfficialUpdatesFeed";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
+import { SchoolFaqSection } from "./SchoolFaqSection";
 import {
   IntakeCompositionBubbles,
   PillarScoreBubbles,
@@ -272,6 +273,7 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
         updates={school.officialUpdates}
         schoolName={school.name}
         urn={school.urn}
+        giasVerifiedAt={school.giasVerifiedAt}
       />
 
       {/* Audience Ordering Notice */}
@@ -293,6 +295,9 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
           <div key={sec.key}>{sec.node}</div>
         ))}
       </div>
+
+      {/* AUTO-GENERATED FACTUAL Q&A FOR FEATURED SNIPPETS & PAA */}
+      <SchoolFaqSection school={school} />
     </div>
   );
 }
