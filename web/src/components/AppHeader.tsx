@@ -54,6 +54,12 @@ export function AppHeader() {
               )}
             </Link>
             <Link
+              href="/top-10"
+              className={`nav-link ${pathname.startsWith("/top-10") ? "active" : ""}`}
+            >
+              Top 10
+            </Link>
+            <Link
               href="/trusts"
               className={`nav-link ${pathname.startsWith("/trust") ? "active" : ""}`}
             >

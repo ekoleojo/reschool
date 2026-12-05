@@ -13,7 +13,7 @@ import type {
   TrustSummary,
 } from "./types";
 
-interface RawJoinedRow {
+export interface RawJoinedRow {
   urn: string;
   laestab: string | null;
   name: string;
@@ -136,7 +136,7 @@ interface RawJoinedRow {
   peer_summary: string | null;
 }
 
-const BASE_SELECT = `
+export const BASE_SELECT = `
   SELECT
     s.urn, s.laestab, s.name, s.slug, s.status, s.phase, s.sector,
     s.school_type, s.admissions_policy, s.gender, s.age_low, s.age_high,
@@ -255,7 +255,7 @@ function parseOfsted(row: RawJoinedRow): OfstedSummary | null {
   };
 }
 
-function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null): SchoolSummary {
+export function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null): SchoolSummary {
   return {
     urn: row.urn,
     laestab: row.laestab,
@@ -410,7 +410,7 @@ function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null = null)
   };
 }
 
-function haversineMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function haversineMiles(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const R = 3958.8; // Earth radius in miles
   const dLat = toRad(lat2 - lat1);

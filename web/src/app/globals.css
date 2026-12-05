@@ -927,6 +927,262 @@ select {
 }
 
 /* ==========================================================================
+   TOP 10 LEADERBOARDS & COLORFUL SCHOOL PROFILE VISUALS
+   ========================================================================== */
+.top10-cat-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.top10-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+
+.top10-cat-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.top10-cat-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.top10-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #faf9f6 0%, #f5f4ef 100%);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.top10-bar-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 12px;
+}
+
+.top10-bar-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.top10-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.top10-bar-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top10-bar-name:hover {
+  color: var(--brand-navy);
+  text-decoration: underline;
+}
+
+.top10-bar-la {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.top10-track {
+  width: 100%;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(20, 27, 36, 0.08);
+  overflow: hidden;
+}
+
+.top10-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top10-bar-val {
+  font-size: 13px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.top10-metric-chip {
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  text-align: right;
+}
+
+.medal-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.medal-gold {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.medal-silver {
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+  color: #334155;
+  border: 1px solid #94a3b8;
+}
+
+.medal-bronze {
+  background: linear-gradient(135deg, #ffedd5, #fed7aa);
+  color: #9a3412;
+  border: 1px solid #ea580c;
+}
+
+.medal-default {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-strong);
+}
+
+/* 6-Pillar Radial Bubble Scorecard */
+.pillar-bubble-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pillar-bubble-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+}
+
+/* School vs England Benchmark Bar Chart */
+.benchmark-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+}
+
+.benchmark-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.benchmark-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.benchmark-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.benchmark-bar-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 54px;
+  align-items: center;
+  gap: 8px;
+}
+
+.benchmark-bar-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.benchmark-track {
+  width: 100%;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: rgba(20, 27, 36, 0.08);
+  overflow: hidden;
+}
+
+.benchmark-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 320ms ease;
+}
+
+.benchmark-bar-num {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Pupil Intake Composition Bubbles */
+.intake-bubble-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  padding: 8px 4px;
+}
+
+.intake-bubble-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.intake-bubble-circle {
+  border-radius: 50%;
+  border: 2px solid transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  box-shadow: var(--shadow-sm);
+}
+
+/* ==========================================================================
    RESPONSIVE BREAKPOINTS & PRINT
    ========================================================================== */
 @media (max-width: 960px) {
@@ -937,7 +1193,11 @@ select {
   .audit-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .pillar-bubble-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .profile-grid,
+  .benchmark-grid,
   .map-split {
     grid-template-columns: 1fr;
   }
@@ -953,6 +1213,13 @@ select {
   .kpi-strip,
   .stat-grid-3 {
     grid-template-columns: 1fr;
+  }
+  .pillar-bubble-grid,
+  .intake-bubble-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .top10-bar-row {
+    grid-template-columns: 28px minmax(0, 1fr) 74px;
   }
   .school-card-top {
     flex-direction: column;

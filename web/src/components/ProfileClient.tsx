@@ -9,6 +9,11 @@ import {
 import type { SchoolProfile } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
+import {
+  IntakeCompositionBubbles,
+  PillarScoreBubbles,
+  SchoolBenchmarkBars,
+} from "./SchoolVisuals";
 
 export function ProfileClient({ school }: { school: SchoolProfile }) {
   const { persona, compareList, toggleCompare, isCompared, toggleShortlist, isShortlisted } =
@@ -257,6 +262,10 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
         )}
       </section>
 
+      {/* 6-PILLAR VISUAL SCORECARD BUBBLES & NATIONAL BENCHMARK BARS */}
+      <PillarScoreBubbles school={school} />
+      <SchoolBenchmarkBars school={school} />
+
       {/* Audience Ordering Notice */}
       <div className="results-meta">
         <span>
@@ -340,7 +349,13 @@ function AcademicCard({ school }: { school: SchoolProfile }) {
       </div>
 
       {hist.length > 0 && (
-        <div className="chart-box">
+        <div
+          className="chart-box"
+          style={{
+            background: "linear-gradient(180deg, #f8fbff 0%, #f5f7fa 100%)",
+            borderColor: "#dbe6f2",
+          }}
+        >
           <div
             style={{
               display: "flex",
@@ -350,21 +365,31 @@ function AcademicCard({ school }: { school: SchoolProfile }) {
             }}
           >
             <strong>
-              5-Year Attainment 8 Trend{school.predecessorUrn ? " (URN Lineage Linked)" : ""}
+              Attainment 8 Trend{school.predecessorUrn ? " (URN Lineage Linked)" : ""}
             </strong>
             <span style={{ color: "var(--ink-muted)" }}>
               Dashed = England Avg ({ENGLAND_BENCHMARKS.attainment8})
             </span>
           </div>
-          <svg viewBox="0 0 360 138" style={{ width: "100%", height: "auto", display: "block" }}>
+          <svg viewBox="0 0 360 144" style={{ width: "100%", height: "auto", display: "block" }}>
+            <defs>
+              <linearGradient id={`a8Grad-${school.urn}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#2563eb" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#0d9488" stopOpacity="0.02" />
+              </linearGradient>
+              <linearGradient id={`a8Line-${school.urn}`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#153b5e" />
+                <stop offset="100%" stopColor="#0d9488" />
+              </linearGradient>
+            </defs>
             <line
               x1="24"
               y1={engY}
               x2="344"
               y2={engY}
-              stroke="#6c7787"
+              stroke="#64748b"
               strokeDasharray="4 4"
-              strokeWidth="1"
+              strokeWidth="1.2"
             />
             {school.predecessorUrn && (
               <>
@@ -373,33 +398,49 @@ function AcademicCard({ school }: { school: SchoolProfile }) {
                   y1="14"
                   x2="108"
                   y2="115"
-                  stroke="#a65f0e"
+                  stroke="#d97706"
                   strokeDasharray="3 3"
                   strokeWidth="1.2"
                 />
-                <text x="112" y="24" fill="#a65f0e" fontSize="11" fontWeight="600">
+                <text x="112" y="24" fill="#d97706" fontSize="11" fontWeight="600">
                   Academised
                 </text>
               </>
             )}
-            <polyline fill="none" stroke="#153b5e" strokeWidth="2.5" points={polylinePoints} />
+            {hist.length > 1 && (
+              <polygon
+                fill={`url(#a8Grad-${school.urn})`}
+                points={`36,115 ${polylinePoints} ${36 + 288},115`}
+              />
+            )}
+            <polyline
+              fill="none"
+              stroke={`url(#a8Line-${school.urn})`}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={polylinePoints}
+            />
             {hist.map((pt, i) => {
-              const x = 36 + i * (hist.length > 1 ? 288 / (hist.length - 1) : 0);
+              const x = 36 + i * (hist.length > 1 ? 288 / (hist.length - 1) : 144);
               const y = 115 - ((pt.attainment8 ?? 0) / maxVal) * 95;
+              const aboveEng = (pt.attainment8 ?? 0) >= ENGLAND_BENCHMARKS.attainment8;
+              const dotColor = aboveEng ? "#157355" : "#2563eb";
               return (
                 <g key={pt.academicYear}>
-                  <circle cx={x} cy={y} r="3.5" fill="#153b5e" />
+                  <circle cx={x} cy={y} r="7" fill={dotColor} fillOpacity="0.16" />
+                  <circle cx={x} cy={y} r="4.2" fill="#ffffff" stroke={dotColor} strokeWidth="2.4" />
                   <text
                     x={x}
-                    y={y - 8}
+                    y={y - 10}
                     textAnchor="middle"
                     fill="#141b24"
                     fontSize="11.5"
-                    fontWeight="600"
+                    fontWeight="700"
                   >
                     {pt.attainment8?.toFixed(1) ?? "—"}
                   </text>
-                  <text x={x} y="133" textAnchor="middle" fill="#6c7787" fontSize="11.5">
+                  <text x={x} y="136" textAnchor="middle" fill="#64748b" fontSize="11.5">
                     {pt.academicYear.slice(2)}
                   </text>
                 </g>
@@ -416,12 +457,36 @@ function AcademicCard({ school }: { school: SchoolProfile }) {
             ? `${school.destinations.ks4SustainedPct}% sustained education/employment after Year 11`
             : ""}
           {school.destinations.hePct != null
-            ? ` · ${school.destinations.hePct}% Higher Education (${school.destinations.russellGroupPct ?? 0}% Russell Group)`
+            ? ` · ${school.destinations.hePct}% Higher Education${
+                school.destinations.russellGroupPct != null
+                  ? ` (${school.destinations.russellGroupPct}% Russell Group)`
+                  : ""
+              }`
             : ""}
         </div>
       )}
     </section>
   );
+}
+
+function getReportCardStyle(level: string, explicitScore?: number): { score: number; color: string; bg: string } {
+  const lv = level.toLowerCase();
+  if (lv.includes("exceptional") || lv.includes("exemplary") || explicitScore === 5) {
+    return { score: 5, color: "#059669", bg: "#e6f6ef" };
+  }
+  if (lv.includes("strong") || explicitScore === 4) {
+    return { score: 4, color: "#0284c7", bg: "#e6f4fc" };
+  }
+  if (lv.includes("expected") || explicitScore === 3) {
+    return { score: 3, color: "#4f46e5", bg: "#eef0ff" };
+  }
+  if (lv.includes("attention") || explicitScore === 2) {
+    return { score: 2, color: "#d97706", bg: "#fef5e7" };
+  }
+  if (lv.includes("urgent") || lv.includes("concern") || explicitScore === 1) {
+    return { score: 1, color: "#dc2626", bg: "#fdecec" };
+  }
+  return { score: 3, color: "#64748b", bg: "#f1f5f9" };
 }
 
 function InspectionCard({ school }: { school: SchoolProfile }) {
@@ -458,25 +523,22 @@ function InspectionCard({ school }: { school: SchoolProfile }) {
             grade)
           </div>
           {o.reportCardAreas.map((area) => {
-            const score = area.score ?? 3;
-            const color =
-              score >= 5
-                ? "#157355"
-                : score === 4
-                  ? "#153b5e"
-                  : score === 3
-                    ? "#6c7787"
-                    : "#a65f0e";
+            const st = getReportCardStyle(area.level, area.score);
             return (
               <div key={area.label} style={{ fontSize: 13 }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <span>{area.label}</span>
-                  <strong style={{ color }}>{area.level}</strong>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontWeight: 500 }}>{area.label}</span>
+                  <span
+                    className="pill"
+                    style={{ background: st.bg, color: st.color, padding: "1px 9px", fontSize: 11.5 }}
+                  >
+                    {area.level}
+                  </span>
                 </div>
-                <div className="bar-track">
+                <div className="bar-track" style={{ height: 8 }}>
                   <div
                     className="bar-fill"
-                    style={{ width: `${score * 20}%`, backgroundColor: color }}
+                    style={{ width: `${st.score * 20}%`, backgroundColor: st.color }}
                   />
                 </div>
               </div>
@@ -829,26 +891,7 @@ function PeersInclusionCard({ school }: { school: SchoolProfile }) {
         </p>
       )}
 
-      {school.demographics && (
-        <div className="stat-grid-2" style={{ marginBottom: 10 }}>
-          <div className="kpi-cell">
-            <div className="kpi-label">FSM6 / EAL Intake</div>
-            <div className="kpi-val mono" style={{ fontSize: 14 }}>
-              {school.demographics.fsm6Pct}% FSM6 · {school.demographics.ealPct}% EAL
-            </div>
-            <div className="kpi-sub">Eng FSM6 avg: {ENGLAND_BENCHMARKS.fsm6Pct}%</div>
-          </div>
-          <div className="kpi-cell">
-            <div className="kpi-label">SEND Profile</div>
-            <div className="kpi-val mono" style={{ fontSize: 14 }}>
-              {school.demographics.senSupportPct}% SEN · {school.demographics.ehcpPct}% EHCP
-            </div>
-            <div className="kpi-sub">
-              SEN Attainment 8: {school.ks4?.senA8 != null ? school.ks4.senA8.toFixed(1) : "N/A"}
-            </div>
-          </div>
-        </div>
-      )}
+      <IntakeCompositionBubbles school={school} />
 
       {school.similarPeers.length > 0 && (
         <div className="peer-list">
