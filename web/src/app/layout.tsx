@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IBM_Plex_Mono, Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
+import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import { AppHeader } from "@/components/AppHeader";
 import { AppProvider } from "@/components/CompareContext";
 import { getSiteUrl, SITE_DOMAIN, SITE_NAME } from "@/lib/site";
@@ -9,19 +9,15 @@ import "./globals.css";
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "600", "700"],
+  display: "swap",
 });
 
 const sourceSerif = Source_Serif_4({
   subsets: ["latin"],
   variable: "--font-serif",
-  weight: ["600", "700"],
-});
-
-const ibmMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-  weight: ["400", "500", "600"],
+  weight: ["700"],
+  display: "swap",
 });
 
 const siteUrl = getSiteUrl();
@@ -116,7 +112,7 @@ export default function RootLayout({
   return (
     <html
       lang="en-GB"
-      className={`${plusJakarta.variable} ${sourceSerif.variable} ${ibmMono.variable}`}
+      className={`${plusJakarta.variable} ${sourceSerif.variable}`}
     >
       <body>
         <script

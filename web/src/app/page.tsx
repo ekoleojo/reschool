@@ -1,13 +1,12 @@
 import { ExplorerClient } from "@/components/ExplorerClient";
-import { getRegions, getTotalOpenSchools, searchSchools } from "@/lib/queries";
+import { getHomeInitialData } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
 export default function HomePage() {
-  const totalOpenSchools = getTotalOpenSchools();
-  // Cap initial SSR payload to 250 schools once scaled to 5,000+ England schools
-  const { schools } = searchSchools({ limit: 250 });
-  const regions = getRegions();
+  // Send compact top-30 schools on initial SSR (~85% smaller HTML);
+  // ExplorerClient lazily fetches the 250-school pool on demand for sliders, map, or filters.
+  const { schools, totalOpenSchools, regions } = getHomeInitialData(30);
 
   return (
     <ExplorerClient

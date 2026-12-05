@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, getDbVersion } from "./db";
 import type {
   AdmissionsHistoryPoint,
   DataFreshnessItem,
@@ -433,12 +433,44 @@ export interface SearchParams {
   offset?: number;
 }
 
+let qCacheVer = "";
+let cachedTotalOpen: number | null = null;
+let cachedRegions: string[] | null = null;
+let cachedTrusts: TrustSummary[] | null = null;
+const cachedDefaultSearch = new Map<number, { schools: SchoolSummary[]; totalMatched: number }>();
+
+function ensureQueryCacheFresh(): void {
+  const ver = getDbVersion();
+  if (ver !== qCacheVer) {
+    qCacheVer = ver;
+    cachedTotalOpen = null;
+    cachedRegions = null;
+    cachedTrusts = null;
+    cachedDefaultSearch.clear();
+  }
+}
+
 export function getTotalOpenSchools(): number {
+  ensureQueryCacheFresh();
+  if (cachedTotalOpen !== null) return cachedTotalOpen;
   const db = getDb();
   const row = db
     .prepare("SELECT COUNT(*) AS cnt FROM schools WHERE status = 'Open'")
     .get() as { cnt: number };
-  return row.cnt;
+  cachedTotalOpen = row.cnt;
+  return cachedTotalOpen;
+}
+
+export function getHomeInitialData(limit = 30): {
+  schools: SchoolSummary[];
+  totalOpenSchools: number;
+  regions: string[];
+} {
+  ensureQueryCacheFresh();
+  const totalOpenSchools = getTotalOpenSchools();
+  const regions = getRegions();
+  const { schools } = searchSchools({ limit });
+  return { schools, totalOpenSchools, regions };
 }
 
 export function searchSchoolAutocomplete(
@@ -539,6 +571,22 @@ export function searchSchools(params: SearchParams = {}): {
   totalMatched: number;
   resolvedPostcode: { postcode: string; lat: number; lng: number; laName: string | null } | null;
 } {
+  ensureQueryCacheFresh();
+  const isUnfiltered =
+    !params.q &&
+    !params.postcode &&
+    (!params.sector || params.sector === "all") &&
+    (!params.region || params.region === "all") &&
+    !params.excludeSelective &&
+    !params.sixthFormOnly &&
+    (!params.offset || params.offset === 0);
+
+  const reqLimit = params.limit && params.limit > 0 ? params.limit : 0;
+  if (isUnfiltered && reqLimit > 0 && cachedDefaultSearch.has(reqLimit)) {
+    const hit = cachedDefaultSearch.get(reqLimit)!;
+    return { schools: hit.schools, totalMatched: hit.totalMatched, resolvedPostcode: null };
+  }
+
   const db = getDb();
   const whereClauses: string[] = ["s.status = 'Open'"];
   const bindValues: unknown[] = [];
@@ -558,7 +606,7 @@ export function searchSchools(params: SearchParams = {}): {
     whereClauses.push("s.has_sixth_form = 1");
   }
 
-  // Check if query or postcode resolves to UK postcode coordinates for radius search
+  // Check if postcode resolves to UK postcode coordinates for radius search
   const pcQuery = (params.postcode || "").trim();
   const resolvedPostcode = pcQuery ? lookupPostcode(pcQuery) : null;
 
@@ -590,25 +638,57 @@ export function searchSchools(params: SearchParams = {}): {
     }
   }
 
-  const sql = `${BASE_SELECT} WHERE ${whereClauses.join(" AND ")} ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC`;
-  const rows = db.prepare(sql).all(...bindValues) as RawJoinedRow[];
+  // Phase 1: Ultra-fast lightweight URN + coordinate scan (skips 10-table join for non-returned rows!)
+  const candidateRows = db
+    .prepare(
+      `SELECT s.urn, s.lat, s.lng
+       FROM schools s
+       LEFT JOIN school_scores sc ON sc.urn = s.urn
+       WHERE ${whereClauses.join(" AND ")}
+       ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC`
+    )
+    .all(...bindValues) as Array<{ urn: string; lat: number | null; lng: number | null }>;
 
-  const mapped: SchoolSummary[] = [];
-  for (const r of rows) {
+  const filteredCandidates: Array<{ urn: string; dist: number | null }> = [];
+  for (const c of candidateRows) {
     let dist: number | null = null;
-    if (resolvedPostcode && r.lat !== null && r.lng !== null) {
-      dist = haversineMiles(resolvedPostcode.lat, resolvedPostcode.lng, r.lat, r.lng);
+    if (resolvedPostcode && c.lat !== null && c.lng !== null) {
+      dist = haversineMiles(resolvedPostcode.lat, resolvedPostcode.lng, c.lat, c.lng);
       if (params.radiusMiles && dist > params.radiusMiles) {
         continue;
       }
     }
-    mapped.push(mapRowToSummary(r, dist));
+    filteredCandidates.push({ urn: c.urn, dist });
   }
 
-  const totalMatched = mapped.length;
+  const totalMatched = filteredCandidates.length;
   const offset = Math.max(0, params.offset ?? 0);
-  const limit = params.limit && params.limit > 0 ? params.limit : totalMatched;
-  const sliced = mapped.slice(offset, offset + limit);
+  const limit = reqLimit > 0 ? reqLimit : totalMatched;
+  const pageCandidates = filteredCandidates.slice(offset, offset + limit);
+
+  if (pageCandidates.length === 0) {
+    return { schools: [], totalMatched, resolvedPostcode };
+  }
+
+  // Phase 2: Hydrate full 10-table BASE_SELECT ONLY for the sliced page of URNs
+  const urns = pageCandidates.map((c) => c.urn);
+  const placeholders = urns.map(() => "?").join(",");
+  const fullRows = db
+    .prepare(`${BASE_SELECT} WHERE s.urn IN (${placeholders})`)
+    .all(...urns) as RawJoinedRow[];
+
+  const byUrn = new Map(fullRows.map((r) => [r.urn, r]));
+  const sliced: SchoolSummary[] = [];
+  for (const c of pageCandidates) {
+    const raw = byUrn.get(c.urn);
+    if (raw) {
+      sliced.push(mapRowToSummary(raw, c.dist));
+    }
+  }
+
+  if (isUnfiltered && reqLimit > 0 && reqLimit <= 250) {
+    cachedDefaultSearch.set(reqLimit, { schools: sliced, totalMatched });
+  }
 
   return { schools: sliced, totalMatched, resolvedPostcode };
 }
@@ -688,11 +768,14 @@ export function getSchoolsByUrns(urns: string[]): SchoolSummary[] {
 }
 
 export function getRegions(): string[] {
+  ensureQueryCacheFresh();
+  if (cachedRegions !== null) return cachedRegions;
   const db = getDb();
   const rows = db
     .prepare("SELECT DISTINCT region FROM schools WHERE status = 'Open' ORDER BY region ASC")
     .all() as Array<{ region: string }>;
-  return rows.map((r) => r.region);
+  cachedRegions = rows.map((r) => r.region);
+  return cachedRegions;
 }
 
 export function getDataFreshness(): DataFreshnessItem[] {
@@ -755,6 +838,8 @@ function summarizeTrust(trustUid: string, trustName: string, schools: SchoolSumm
 }
 
 export function getAllTrusts(): TrustSummary[] {
+  ensureQueryCacheFresh();
+  if (cachedTrusts !== null) return cachedTrusts;
   const db = getDb();
   const rows = db
     .prepare(
@@ -792,7 +877,8 @@ export function getAllTrusts(): TrustSummary[] {
   }
 
   summaries.sort((a, b) => b.schoolCount - a.schoolCount || (b.avgAttainment8 ?? 0) - (a.avgAttainment8 ?? 0));
-  return summaries;
+  cachedTrusts = summaries;
+  return cachedTrusts;
 }
 
 export function getTrustByUid(uid: string): TrustDetail | null {

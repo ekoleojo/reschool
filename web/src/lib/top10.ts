@@ -1,4 +1,4 @@
-import { getDb } from "./db";
+import { getDb, getDbVersion } from "./db";
 import {
   BASE_SELECT,
   haversineMiles,
@@ -13,6 +13,9 @@ import {
   type Top10Response,
 } from "./top10-meta";
 import type { SchoolSummary } from "./types";
+
+let top10CacheVer = "";
+const top10DefaultCache = new Map<Top10CategoryId, Top10Response>();
 
 export interface Top10Params {
   category?: Top10CategoryId;
@@ -84,6 +87,25 @@ export function queryTop10(params: Top10Params = {}): Top10Response {
     params.category && params.category in TOP10_CATEGORY_MAP
       ? params.category
       : "gcse";
+
+  const isUnfiltered =
+    (!params.sector || params.sector === "all") &&
+    (!params.gender || params.gender === "all") &&
+    (!params.admissions || params.admissions === "all") &&
+    (!params.region || params.region === "all") &&
+    !(params.postcode || "").trim() &&
+    !params.sendFocus &&
+    !params.sixthFormOnly &&
+    !params.reportCardOnly;
+
+  const ver = getDbVersion();
+  if (ver !== top10CacheVer) {
+    top10CacheVer = ver;
+    top10DefaultCache.clear();
+  }
+  if (isUnfiltered && top10DefaultCache.has(category)) {
+    return top10DefaultCache.get(category)!;
+  }
 
   const db = getDb();
   const whereClauses: string[] = ["s.status = 'Open'"];
@@ -257,12 +279,16 @@ export function queryTop10(params: Top10Params = {}): Top10Response {
       school: item.school,
     }));
 
-    return {
+    const ofstedResp: Top10Response = {
       category,
       entries: top,
       totalEligible: scored.length,
       resolvedPostcode,
     };
+    if (isUnfiltered) {
+      top10DefaultCache.set(category, ofstedResp);
+    }
+    return ofstedResp;
   }
 
   const top10 = mapped.slice(0, 10).map((school, idx): Top10Entry => {
@@ -346,10 +372,14 @@ export function queryTop10(params: Top10Params = {}): Top10Response {
     };
   });
 
-  return {
+  const response: Top10Response = {
     category,
     entries: top10,
     totalEligible: mapped.length,
     resolvedPostcode,
   };
+  if (isUnfiltered) {
+    top10DefaultCache.set(category, response);
+  }
+  return response;
 }

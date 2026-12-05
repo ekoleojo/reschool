@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -11,7 +12,21 @@ import {
 import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
-import { SchoolMapLibre } from "./SchoolMapLibre";
+
+const SchoolMapLibre = dynamic(
+  () => import("./SchoolMapLibre").then((mod) => mod.SchoolMapLibre),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="panel"
+        style={{ padding: "48px 20px", textAlign: "center", color: "var(--ink-muted)" }}
+      >
+        Loading interactive UK Street Map…
+      </div>
+    ),
+  }
+);
 
 interface ExplorerClientProps {
   initialSchools: SchoolSummary[];
@@ -64,8 +79,19 @@ export function ExplorerClient({
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
   const [submitTick, setSubmitTick] = useState(0);
 
+  // Lazily expand from the fast 30-school SSR slice to 250 schools when sliders, map, pagination, or presets need a wider pool
+  const needsExpandedPool =
+    isLargeDb &&
+    (showWeights ||
+      viewMode === "map" ||
+      page > 1 ||
+      pageSize > 15 ||
+      activePreset !== "parent_balanced" ||
+      persona === "teacher");
+
   const needsServerFetch =
     postcode.trim() !== "" ||
+    needsExpandedPool ||
     (isLargeDb &&
       (query.trim() !== "" ||
         sector !== "all" ||
@@ -73,14 +99,14 @@ export function ExplorerClient({
         excludeSelective ||
         sixthFormOnly));
 
-  const fetchKey = `${postcode.trim().toUpperCase()}|${radius}|${isLargeDb ? query.trim().toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}|${submitTick}`;
+  const fetchKey = `${postcode.trim().toUpperCase()}|${radius}|${isLargeDb ? query.trim().toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}|${needsExpandedPool ? "250" : "base"}|${submitTick}`;
 
-  // Server-side R-Tree spatial lookup (and full FTS5 search when DB has >250 schools)
+  // Server-side R-Tree spatial lookup (and full FTS5 search / 250-pool expansion on demand)
   useEffect(() => {
     if (!needsServerFetch) return;
 
     const controller = new AbortController();
-    const delayMs = submitTick > 0 ? 0 : 120;
+    const delayMs = submitTick > 0 || (needsExpandedPool && !query.trim() && !postcode.trim()) ? 0 : 120;
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
@@ -124,6 +150,7 @@ export function ExplorerClient({
     };
   }, [
     needsServerFetch,
+    needsExpandedPool,
     fetchKey,
     postcode,
     radius,
