@@ -62,6 +62,7 @@ export function ExplorerClient({
   const [pageSize, setPageSize] = useState(15);
   const [showWeights, setShowWeights] = useState(true);
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
+  const [submitTick, setSubmitTick] = useState(0);
 
   const needsServerFetch =
     postcode.trim() !== "" ||
@@ -72,13 +73,14 @@ export function ExplorerClient({
         excludeSelective ||
         sixthFormOnly));
 
-  const fetchKey = `${postcode.trim().toUpperCase()}|${radius}|${isLargeDb ? query.trim().toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}`;
+  const fetchKey = `${postcode.trim().toUpperCase()}|${radius}|${isLargeDb ? query.trim().toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}|${submitTick}`;
 
   // Server-side R-Tree spatial lookup (and full FTS5 search when DB has >250 schools)
   useEffect(() => {
     if (!needsServerFetch) return;
 
     const controller = new AbortController();
+    const delayMs = submitTick > 0 ? 0 : 120;
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
@@ -114,7 +116,7 @@ export function ExplorerClient({
       } finally {
         setLoading(false);
       }
-    }, 150);
+    }, delayMs);
 
     return () => {
       clearTimeout(timer);
@@ -131,6 +133,7 @@ export function ExplorerClient({
     region,
     excludeSelective,
     sixthFormOnly,
+    submitTick,
   ]);
 
   const activeSchools =
@@ -141,6 +144,10 @@ export function ExplorerClient({
     needsServerFetch && serverResult?.key === fetchKey
       ? serverResult.resolvedPc
       : null;
+  const totalMatchedCount =
+    needsServerFetch && serverResult?.key === fetchKey
+      ? serverResult.totalMatched
+      : totalDbSchools;
 
   // Synchronous client-side filtering + weighted ranking (0ms response on every button/slider!)
   const rankedSchools = useMemo(() => {
@@ -238,16 +245,28 @@ export function ExplorerClient({
             type="text"
             className="input"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by school name, URN (e.g. 138421), trust, or town..."
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by school name, URN (e.g. 135316), trust, or town..."
           />
           <input
             id="search-postcode"
             type="text"
             className="input"
             value={postcode}
-            onChange={(e) => setPostcode(e.target.value)}
-            placeholder="UK Postcode (e.g. CR0, M1, B1)"
+            onChange={(e) => {
+              setPostcode(e.target.value);
+              setPage(1);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                setSubmitTick((t) => t + 1);
+                setPage(1);
+              }
+            }}
+            placeholder="UK Postcode (e.g. SW1A, M1, B15)"
           />
           <select
             id="search-radius"
@@ -415,7 +434,11 @@ export function ExplorerClient({
             "Updating results…"
           ) : (
             <>
-              Showing <strong>{rankedSchools.length}</strong> England secondary schools
+              Showing <strong>{rankedSchools.length.toLocaleString()}</strong>
+              {totalMatchedCount > rankedSchools.length
+                ? ` of ${totalMatchedCount.toLocaleString()} matching`
+                : ""}{" "}
+              England secondary schools
               {resolvedPc ? ` within ${radius} miles of ${resolvedPc}` : ""}
             </>
           )}

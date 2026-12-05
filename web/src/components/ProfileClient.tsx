@@ -115,7 +115,8 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
               <ContextualDeltaBadge delta={school.scores.contextualDeltaA8} />
               {school.predecessorUrn && (
                 <span className="pill pill-navy">
-                  URN Lineage Linked: Predecessor {school.predecessorUrn} ({school.predecessorDate})
+                  URN Lineage Linked: Predecessor {school.predecessorUrn}
+                  {school.predecessorDate ? ` (${school.predecessorDate})` : ""}
                 </span>
               )}
             </div>
@@ -567,16 +568,18 @@ function AdmissionsCard({ school }: { school: SchoolProfile }) {
 
       <div className="stat-grid-3">
         <div className="kpi-cell">
-          <div className="kpi-label">Places (PAN)</div>
-          <div className="kpi-val mono">{a.pan}</div>
+          <div className="kpi-label">{a.pan != null ? "Places (PAN)" : "Places Offered"}</div>
+          <div className="kpi-val mono">{a.pan ?? a.offersMade ?? "N/A"}</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">1st-Pref Apps</div>
-          <div className="kpi-val mono">{a.firstPrefApps}</div>
+          <div className="kpi-val mono">{a.firstPrefApps ?? "N/A"}</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">1st-Pref Offered</div>
-          <div className="kpi-val mono">{a.firstPrefOfferPct}%</div>
+          <div className="kpi-val mono">
+            {a.firstPrefOfferPct != null ? `${a.firstPrefOfferPct.toFixed(1)}%` : "N/A"}
+          </div>
         </div>
       </div>
 
@@ -666,7 +669,7 @@ function BehaviourCard({ school }: { school: SchoolProfile }) {
                 : "warn"
             }`}
           >
-            {at.overallAttendancePct}%
+            {at.overallAttendancePct != null ? `${at.overallAttendancePct.toFixed(1)}%` : "N/A"}
           </div>
           <div className="kpi-sub">Eng avg: {ENGLAND_BENCHMARKS.overallAttendancePct}%</div>
         </div>
@@ -679,7 +682,7 @@ function BehaviourCard({ school }: { school: SchoolProfile }) {
                 : "warn"
             }`}
           >
-            {at.persistentAbsencePct}%
+            {at.persistentAbsencePct != null ? `${at.persistentAbsencePct.toFixed(1)}%` : "N/A"}
           </div>
           <div className="kpi-sub">Eng avg: {ENGLAND_BENCHMARKS.persistentAbsencePct}%</div>
         </div>
@@ -690,13 +693,15 @@ function BehaviourCard({ school }: { school: SchoolProfile }) {
               (at.suspensionRate ?? 99) <= ENGLAND_BENCHMARKS.suspensionRate ? "good" : "warn"
             }`}
           >
-            {at.suspensionRate}%
+            {at.suspensionRate != null ? `${at.suspensionRate.toFixed(2)}%` : "N/A"}
           </div>
           <div className="kpi-sub">Eng avg: {ENGLAND_BENCHMARKS.suspensionRate}%</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Permanent Exclusion Rate</div>
-          <div className="kpi-val mono">{at.permanentExclusionRate}%</div>
+          <div className="kpi-val mono">
+            {at.permanentExclusionRate != null ? `${at.permanentExclusionRate.toFixed(2)}%` : "N/A"}
+          </div>
           <div className="kpi-sub">Eng avg: {ENGLAND_BENCHMARKS.permanentExclusionRate}%</div>
         </div>
       </div>
@@ -740,7 +745,9 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
       <div className="stat-grid-3">
         <div className="kpi-cell">
           <div className="kpi-label">Pupil : Teacher</div>
-          <div className="kpi-val mono">{w?.pupilTeacherRatio ?? "N/A"} : 1</div>
+          <div className="kpi-val mono">
+            {w?.pupilTeacherRatio != null ? `${w.pupilTeacherRatio.toFixed(1)} : 1` : "N/A"}
+          </div>
           <div className="kpi-sub">Eng: {ENGLAND_BENCHMARKS.pupilTeacherRatio} : 1</div>
         </div>
         <div className="kpi-cell">
@@ -754,7 +761,11 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
           <div className="kpi-label">Supply Spend / Pupil</div>
           <div
             className={`kpi-val mono ${
-              (f?.supplySpendPerPupil ?? 0) > 200 ? "warn" : "good"
+              f?.supplySpendPerPupil != null
+                ? f.supplySpendPerPupil > 200
+                  ? "warn"
+                  : "good"
+                : ""
             }`}
           >
             {f?.supplySpendPerPupil != null ? `£${f.supplySpendPerPupil}` : "N/A"}
@@ -763,14 +774,22 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Teacher Sickness</div>
-          <div className="kpi-val mono">{w?.avgSickDays ?? "N/A"} days/yr</div>
+          <div className="kpi-val mono">
+            {w?.avgSickDays != null
+              ? `${w.avgSickDays} ${w.avgSickDays === 1 ? "day" : "days"}/yr`
+              : "N/A"}
+          </div>
           <div className="kpi-sub">Eng: {ENGLAND_BENCHMARKS.avgSickDays} days</div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Revenue Reserve</div>
           <div
             className={`kpi-val mono ${
-              (f?.revenueReserveGbp ?? 0) < 0 ? "warn" : "good"
+              f?.revenueReserveGbp != null
+                ? f.revenueReserveGbp < 0
+                  ? "warn"
+                  : "good"
+                : ""
             }`}
             style={{ fontSize: 13.5 }}
           >
@@ -779,15 +798,17 @@ function WorkforceFinanceCard({ school }: { school: SchoolProfile }) {
               : "N/A"}
           </div>
           <div className="kpi-sub">
-            {(f?.revenueReserveGbp ?? 0) < 0 ? "Deficit" : "Surplus"} (FBIT)
+            {f?.revenueReserveGbp != null
+              ? `${f.revenueReserveGbp < 0 ? "Deficit" : "Surplus"} (FBIT)`
+              : "Pending FBIT"}
           </div>
         </div>
         <div className="kpi-cell">
           <div className="kpi-label">Teaching Vacancies</div>
           <div className="kpi-val mono" style={{ color: "var(--brand-navy)" }}>
-            {w?.liveVacanciesCount ?? 0} live
+            {w?.liveVacanciesCount ?? 0} published
           </div>
-          <div className="kpi-sub">GOV.UK Vacancies</div>
+          <div className="kpi-sub">DfE SWC Census</div>
         </div>
       </div>
     </section>
