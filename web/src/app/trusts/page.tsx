@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Multi-Academy Trusts (MAT) Intelligence Directory",
   description:
     "Compare England Multi-Academy Trusts across member secondary schools on Attainment 8, contextual value, attendance, teacher pay, PTR, and financial reserves.",
+  alternates: { canonical: "/trusts" },
 };
 
 export default function TrustsDirectoryPage() {

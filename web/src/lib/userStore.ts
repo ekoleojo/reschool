@@ -160,3 +160,51 @@ export async function writeUserShortlist(
   const filePath = path.join(dir, `${safeSub}.json`);
   await fs.writeFile(/*turbopackIgnore: true*/ filePath, body, "utf-8");
 }
+
+export interface ContactEnquiryPayload {
+  id: string;
+  submittedAt: string;
+  fullName: string;
+  email: string;
+  role: string;
+  schoolOrUrn: string;
+  subject: string;
+  message: string;
+}
+
+export async function saveContactEnquiry(
+  payload: ContactEnquiryPayload
+): Promise<"gcs" | "local"> {
+  const body = JSON.stringify(payload, null, 2);
+  const dateFolder = payload.submittedAt.slice(0, 10);
+  const bucket = process.env.USER_DATA_GCS_BUCKET?.trim();
+
+  if (bucket) {
+    const token = await getCloudRunAccessToken();
+    const objectName = encodeURIComponent(
+      `contact-enquiries/${dateFolder}/${payload.id}.json`
+    );
+    const res = await fetch(
+      `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${objectName}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body,
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`GCS contact write error (${res.status})`);
+    }
+    return "gcs";
+  }
+
+  const dir = path.resolve(process.cwd(), "../data/contact-enquiries");
+  await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true });
+  const filePath = path.join(dir, `${dateFolder}-${payload.id}.json`);
+  await fs.writeFile(/*turbopackIgnore: true*/ filePath, body, "utf-8");
+  return "local";
+}
+

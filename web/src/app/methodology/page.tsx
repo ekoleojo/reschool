@@ -7,7 +7,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Ranking Methodology & UK Government Data Sources",
   description:
-    "How SchoolLens England calculates fair secondary school rankings, handles the 2025/26 Progress 8 pause, Ofsted Report Cards, and independent school partial profiles.",
+    "How ReSchool calculates fair secondary school rankings, handles the 2025/26 Progress 8 pause, Ofsted Report Cards, and independent school partial profiles.",
+  alternates: { canonical: "/methodology" },
 };
 
 export default function MethodologyPage() {
@@ -20,7 +21,7 @@ export default function MethodologyPage() {
         <div>
           <h1 className="hero-title">Methodology, Fairness &amp; Data Freshness</h1>
           <p className="hero-lead">
-            Every metric on SchoolLens England is derived from official Department for Education
+            Every metric on ReSchool is derived from official Department for Education
             (DfE), Ofsted, and ONS open datasets published under the Open Government Licence v3.0.
           </p>
         </div>

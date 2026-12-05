@@ -1,17 +1,10 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-function getBaseUrl(): string {
-  const raw = process.env.APP_URL?.trim();
-  if (raw && /^https?:\/\//i.test(raw)) {
-    return raw.replace(/\/+$/, "");
-  }
-  return "https://schoollens.co.uk";
-}
-
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = getBaseUrl();
+  const baseUrl = getSiteUrl();
 
   return {
     rules: [
@@ -22,5 +15,6 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
+    host: baseUrl,
   };
 }

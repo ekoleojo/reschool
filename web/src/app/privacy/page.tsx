@@ -4,7 +4,8 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How SchoolLens England handles your privacy, Google Sign-In OAuth 2.0 scopes, cookies, and optional shortlist sync under UK GDPR.",
+    "How ReSchool handles your privacy, Google Sign-In OAuth 2.0 scopes, cookies, and optional shortlist sync under UK GDPR.",
+  alternates: { canonical: "/privacy" },
 };
 
 export default function PrivacyPage() {
@@ -14,7 +15,7 @@ export default function PrivacyPage() {
         <div>
           <h1 className="hero-title">Privacy Policy</h1>
           <p className="hero-lead">
-            SchoolLens England is designed to be useful without creating an account. This notice
+            ReSchool is designed to be useful without creating an account. This notice
             explains what minimal personal data is processed if you choose to sign in with Google
             to sync your school shortlist across devices.
           </p>
@@ -104,7 +105,7 @@ export default function PrivacyPage() {
         <section className="panel stack-md">
           <h2 className="section-heading">2. Google Account Scopes &amp; Limited Use</h2>
           <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            SchoolLens England uses standard Google OAuth 2.0 / OpenID Connect directly and requests
+            ReSchool uses standard Google OAuth 2.0 / OpenID Connect directly and requests
             only basic identity scopes (<code className="mono">openid</code>,{" "}
             <code className="mono">email</code>, <code className="mono">profile</code>).
           </p>
@@ -136,7 +137,7 @@ export default function PrivacyPage() {
         <section className="panel stack-md">
           <h2 className="section-heading">3. Cookies &amp; Essential Storage</h2>
           <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-secondary)" }}>
-            SchoolLens England uses only strictly necessary cookies for authentication security
+            ReSchool uses only strictly necessary cookies for authentication security
             (no analytics or marketing cookies):
           </p>
           <ul
@@ -222,7 +223,7 @@ export default function PrivacyPage() {
               to erase your session cookie immediately.
             </li>
             <li>
-              <strong>Revoke Google access:</strong> Remove SchoolLens England at any time from your{" "}
+              <strong>Revoke Google access:</strong> Remove ReSchool at any time from your{" "}
               <a
                 href="https://myaccount.google.com/permissions"
                 target="_blank"
@@ -241,7 +242,7 @@ export default function PrivacyPage() {
         <h2 className="section-heading">6. Public Government Data Attribution</h2>
         <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-secondary)" }}>
           All school performance, admissions, attendance, inspection, workforce, finance, and
-          postcode records displayed on SchoolLens England are official UK public sector datasets
+          postcode records displayed on ReSchool are official UK public sector datasets
           published by the Department for Education (DfE), Ofsted, and the Office for National
           Statistics (ONS) under the{" "}
           <a

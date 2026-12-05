@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ContextualDeltaBadge, InspectionBadge } from "@/components/SchoolBadges";
 import { getTrustByUid } from "@/lib/queries";
 import { ENGLAND_BENCHMARKS } from "@/lib/scoring";
+import { getSiteUrl, SITE_NAME } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,23 @@ export async function generateMetadata({
   const { uid } = await params;
   const trust = getTrustByUid(uid);
   if (!trust) return { title: "Trust Not Found" };
+  const canonicalPath = `/trust/${encodeURIComponent(trust.trustUid)}`;
+  const title = `${trust.trustName} (${trust.trustUid}) — MAT Performance & Workforce Report`;
+  const description = `Trust-wide secondary school performance, Ofsted outcomes, teacher pay, PTR, and school comparisons for ${trust.trustName} (${trust.schoolCount} schools) on ${SITE_NAME}.`;
   return {
-    title: `${trust.trustName} (${trust.trustUid}) — MAT Performance & Workforce Report`,
-    description: `Trust-wide secondary school performance, Ofsted outcomes, teacher pay, supply spend, and financial reserves for ${trust.trustName}.`,
+    title,
+    description,
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title: `${title} | ${SITE_NAME}`,
+      description,
+      url: canonicalPath,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${trust.trustName} — ${SITE_NAME}`,
+      description,
+    },
   };
 }
 
@@ -30,6 +45,28 @@ export default async function TrustDetailPage({
   const trust = getTrustByUid(uid);
   if (!trust) notFound();
 
+  const siteUrl = getSiteUrl();
+  const pageUrl = `${siteUrl}/trust/${encodeURIComponent(trust.trustUid)}`;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "EducationalOrganization",
+        name: trust.trustName,
+        identifier: trust.trustUid,
+        url: pageUrl,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: SITE_NAME, item: siteUrl },
+          { "@type": "ListItem", position: 2, name: "Multi-Academy Trusts", item: `${siteUrl}/trusts` },
+          { "@type": "ListItem", position: 3, name: trust.trustName, item: pageUrl },
+        ],
+      },
+    ],
+  };
+
   const reserveSign =
     trust.totalRevenueReserveGbp != null && trust.totalRevenueReserveGbp >= 0 ? "+" : "-";
   const deficit = trust.totalRevenueReserveGbp != null && trust.totalRevenueReserveGbp < 0;
@@ -37,6 +74,10 @@ export default async function TrustDetailPage({
 
   return (
     <div className="stack-lg">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
         <Link href="/trusts" style={{ color: "var(--brand-navy)", fontWeight: 600 }}>
           ← All Multi-Academy Trusts

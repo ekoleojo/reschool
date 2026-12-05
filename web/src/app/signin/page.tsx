@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Sign in with Google",
   description:
-    "Sign in with your Google email to sync your SchoolLens England shortlist, open day dates, and teacher interview notes across devices.",
+    "Sign in with your Google email to sync your ReSchool shortlist, open day dates, and teacher interview notes across devices.",
 };
 
 export default async function SignInPage({

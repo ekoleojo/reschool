@@ -15,6 +15,7 @@ data/*.sqlite-wal
 data/*.sqlite-shm
 data/changed_urns.json
 data/user-shortlists/
+data/contact-enquiries/
 
 # Environment & OS
 .env*

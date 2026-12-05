@@ -6,6 +6,7 @@ etl/__pycache__
 raw/
 data/raw/
 data/user-shortlists/
+data/contact-enquiries/
 data/*.sqlite-wal
 data/*.sqlite-shm
 *.log

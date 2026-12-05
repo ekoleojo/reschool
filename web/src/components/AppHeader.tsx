@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "./BrandLogo";
 import { useAppContext } from "./CompareContext";
 
 export function AppHeader() {
@@ -35,23 +36,13 @@ export function AppHeader() {
     <>
       <header className="site-header">
         <div className="container header-inner">
-          <Link href="/" className="brand-link">
-            <span className="brand-mark">SL</span>
-            <span>
-              <span className="brand-title">SchoolLens England</span>
-              <span className="brand-sub">Secondary School Intelligence · URN Verified</span>
-            </span>
+          <Link href="/" className="brand-link" aria-label="ReSchool home">
+            <BrandLogo />
           </Link>
 
           <nav className="nav-links" aria-label="Main navigation">
             <Link href="/" className={`nav-link ${pathname === "/" ? "active" : ""}`}>
               Explore &amp; Rank
-            </Link>
-            <Link
-              href="/trusts"
-              className={`nav-link ${pathname.startsWith("/trust") ? "active" : ""}`}
-            >
-              Trusts (MATs)
             </Link>
             <Link
               href={compareHref}
@@ -61,6 +52,12 @@ export function AppHeader() {
               {compareList.length > 0 && (
                 <span className="nav-badge">{compareList.length}</span>
               )}
+            </Link>
+            <Link
+              href="/trusts"
+              className={`nav-link ${pathname.startsWith("/trust") ? "active" : ""}`}
+            >
+              Trusts
             </Link>
             <Link
               href="/shortlist"
@@ -76,6 +73,18 @@ export function AppHeader() {
               className={`nav-link ${pathname.startsWith("/methodology") ? "active" : ""}`}
             >
               Methodology
+            </Link>
+            <Link
+              href="/about"
+              className={`nav-link ${pathname.startsWith("/about") ? "active" : ""}`}
+            >
+              About
+            </Link>
+            <Link
+              href="/contact"
+              className={`nav-link ${pathname.startsWith("/contact") ? "active" : ""}`}
+            >
+              Contact
             </Link>
           </nav>
 

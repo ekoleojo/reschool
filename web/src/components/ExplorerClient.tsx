@@ -60,7 +60,7 @@ export function ExplorerClient({
   // Pagination & ranking controls
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
-  const [showWeights, setShowWeights] = useState(true);
+  const [showWeights, setShowWeights] = useState(false);
   const [auditUrn, setAuditUrn] = useState<string | null>(null);
   const [submitTick, setSubmitTick] = useState(0);
 

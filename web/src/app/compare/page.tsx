@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   title: "Compare England Secondary Schools Side-by-Side",
   description:
     "Compare up to 4 England secondary schools side-by-side on GCSE Attainment 8, A-Levels, Admissions, Attendance, Ofsted Report Cards, and Teacher Workforce data.",
+  alternates: { canonical: "/compare" },
 };
 
 export default async function ComparePage({

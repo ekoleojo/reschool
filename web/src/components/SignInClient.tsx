@@ -51,7 +51,7 @@ export function SignInClient({
       <section className="panel stack-md" style={{ padding: "26px 28px" }}>
         <div>
           <h1 className="serif" style={{ margin: 0, fontSize: 26, lineHeight: 1.2 }}>
-            {activeUser ? "Your Google Account" : "Sign in to SchoolLens England"}
+            {activeUser ? "Your Google Account" : "Sign in to ReSchool"}
           </h1>
           <p style={{ margin: "8px 0 0", fontSize: 14, color: "var(--ink-secondary)" }}>
             {activeUser

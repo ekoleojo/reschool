@@ -4,7 +4,8 @@ import Link from "next/link";
 export const metadata: Metadata = {
   title: "Terms of Use & Data Disclaimer",
   description:
-    "Terms of use, official UK education data caveats, Open Government Licence v3.0 notices, and disclaimer for SchoolLens England.",
+    "Terms of use, official UK education data caveats, Open Government Licence v3.0 notices, and disclaimer for ReSchool.",
+  alternates: { canonical: "/terms" },
 };
 
 export default function TermsPage() {
@@ -14,7 +15,7 @@ export default function TermsPage() {
         <div>
           <h1 className="hero-title">Terms of Use &amp; Data Disclaimer</h1>
           <p className="hero-lead">
-            By using SchoolLens England, you agree to these terms covering how official UK
+            By using ReSchool, you agree to these terms covering how official UK
             education statistics are presented and how optional account features may be used.
           </p>
         </div>
@@ -22,7 +23,7 @@ export default function TermsPage() {
       </section>
 
       <div className="callout callout-warning">
-        <strong>Informational Decision-Support Only:</strong> SchoolLens England is an independent
+        <strong>Informational Decision-Support Only:</strong> ReSchool is an independent
         research tool and is not affiliated with the Department for Education (DfE), Ofsted, the
         Independent Schools Inspectorate (ISI), or any Local Authority or Multi-Academy Trust.
       </div>
@@ -133,7 +134,7 @@ export default function TermsPage() {
             }}
           >
             <li>
-              You may use SchoolLens England for personal school research, family admissions
+              You may use ReSchool for personal school research, family admissions
               planning, and teacher career due diligence, including printing briefing packs for
               personal use.
             </li>
@@ -153,7 +154,7 @@ export default function TermsPage() {
       <section className="panel stack-md">
         <h2 className="section-heading">5. Limitation of Liability &amp; Governing Law</h2>
         <p style={{ margin: 0, fontSize: 13.5, color: "var(--ink-secondary)" }}>
-          To the fullest extent permitted by law, SchoolLens England and its contributors shall not
+          To the fullest extent permitted by law, ReSchool and its contributors shall not
           be liable for any indirect, incidental, or consequential loss arising from reliance on
           statistical summaries, ranking weights, or third-party government datasets displayed on
           this site. Nothing in these terms excludes liability that cannot legally be excluded

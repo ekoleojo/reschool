@@ -4,19 +4,12 @@ import {
   getSitemapSchoolSlugs,
   getSitemapTrustUids,
 } from "@/lib/queries";
+import { getSiteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-function getBaseUrl(): string {
-  const raw = process.env.APP_URL?.trim();
-  if (raw && /^https?:\/\//i.test(raw)) {
-    return raw.replace(/\/+$/, "");
-  }
-  return "https://schoollens.co.uk";
-}
-
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = getBaseUrl();
+  const baseUrl = getSiteUrl();
   const lastModified = getLatestSyncDate();
   const schools = getSitemapSchoolSlugs();
   const trustUids = getSitemapTrustUids();
@@ -29,22 +22,34 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 1.0,
     },
     {
+      url: `${baseUrl}/compare`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.85,
+    },
+    {
       url: `${baseUrl}/trusts`,
       lastModified,
       changeFrequency: "monthly",
       priority: 0.8,
     },
     {
-      url: `${baseUrl}/compare`,
+      url: `${baseUrl}/methodology`,
+      lastModified,
+      changeFrequency: "monthly",
+      priority: 0.75,
+    },
+    {
+      url: `${baseUrl}/about`,
       lastModified,
       changeFrequency: "monthly",
       priority: 0.7,
     },
     {
-      url: `${baseUrl}/methodology`,
+      url: `${baseUrl}/contact`,
       lastModified,
-      changeFrequency: "monthly",
-      priority: 0.7,
+      changeFrequency: "yearly",
+      priority: 0.6,
     },
     {
       url: `${baseUrl}/privacy`,
