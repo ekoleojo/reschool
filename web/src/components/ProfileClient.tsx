@@ -8,6 +8,7 @@ import {
 } from "@/lib/scoring";
 import type { SchoolProfile } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
+import { OfficialUpdatesFeed } from "./OfficialUpdatesFeed";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
 import {
   IntakeCompositionBubbles,
@@ -266,14 +267,21 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
       <PillarScoreBubbles school={school} />
       <SchoolBenchmarkBars school={school} />
 
+      {/* AUTOMATED OFFICIAL UPDATES FEED (ZERO EDITORIAL RISK) */}
+      <OfficialUpdatesFeed
+        updates={school.officialUpdates}
+        schoolName={school.name}
+        urn={school.urn}
+      />
+
       {/* Audience Ordering Notice */}
       <div className="results-meta">
         <span>
           Viewing:{" "}
           <strong>
             {persona === "teacher"
-              ? "Teacher Recruitment Layout (Workforce, Finance & Behaviour prioritised)"
-              : "Parent Admission Layout (Academics, Admissions & Inspection prioritised)"}
+              ? "Teacher Recruitment Layout (Staffing, Workload & Behaviour prioritised)"
+              : "Parent Admission Layout (Academics, Chances of Getting In & Inspection prioritised)"}
           </strong>
         </span>
         <span>Toggle Parent / Teacher Mode in the header to reorder cards</span>

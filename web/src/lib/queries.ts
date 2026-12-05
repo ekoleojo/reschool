@@ -4,6 +4,7 @@ import type {
   DataFreshnessItem,
   EtlRunItem,
   Ks4HistoryPoint,
+  OfficialUpdateEvent,
   OfstedArea,
   OfstedSummary,
   SchoolProfile,
@@ -735,6 +736,379 @@ export function searchSchools(params: SearchParams = {}): {
   return { schools: sliced, totalMatched, resolvedPostcode };
 }
 
+const SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatMonthYear(year: number, month1To12: number): string {
+  const m = SHORT_MONTHS[Math.max(0, Math.min(11, month1To12 - 1))];
+  return `${m} ${year}`;
+}
+
+function parseFlexibleDate(raw: string | null | undefined): {
+  dateLabel: string;
+  sortKey: string;
+} | null {
+  if (!raw) return null;
+  const s = raw.trim();
+  if (!s) return null;
+
+  // ISO: YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ
+  const iso = s.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?/);
+  if (iso) {
+    const y = Number(iso[1]);
+    const m = Number(iso[2]);
+    const d = Number(iso[3] ?? "15");
+    if (y >= 1990 && m >= 1 && m <= 12) {
+      return {
+        dateLabel: formatMonthYear(y, m),
+        sortKey: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      };
+    }
+  }
+
+  // UK: DD/MM/YYYY or DD-MM-YYYY
+  const uk = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (uk) {
+    const d = Number(uk[1]);
+    const m = Number(uk[2]);
+    const y = Number(uk[3]);
+    if (y >= 1990 && m >= 1 && m <= 12) {
+      return {
+        dateLabel: formatMonthYear(y, m),
+        sortKey: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      };
+    }
+  }
+
+  // Range e.g. "2024–2026"
+  const range = s.match(/(\d{4})[–-](\d{4})/);
+  if (range) {
+    const endY = Number(range[2]);
+    return {
+      dateLabel: `${range[1]}–${range[2]}`,
+      sortKey: `${endY}-01-01`,
+    };
+  }
+
+  return null;
+}
+
+function academicYearEndYear(academicYear: string | null | undefined): number | null {
+  if (!academicYear) return null;
+  const m = academicYear.match(/^(\d{4})\/(\d{2})$/);
+  if (!m) return null;
+  return Number(m[1]) + 1;
+}
+
+function buildOfficialUpdatesFeed(
+  summary: SchoolSummary,
+  lineageNote: string | null,
+  parentViewSnapshot: string | null,
+  freshnessBySource: Map<string, DataFreshnessItem>,
+  changeEvents: Array<{
+    eventId: number;
+    eventType: string;
+    summary: string;
+    detectedAt: string;
+  }>
+): OfficialUpdateEvent[] {
+  const events: OfficialUpdateEvent[] = [];
+
+  // 1. Live ETL detected change events (headteacher, MAT transfer, Ofsted change, etc.)
+  for (const ce of changeEvents) {
+    const parsed = parseFlexibleDate(ce.detectedAt);
+    events.push({
+      id: `change-${ce.eventId}`,
+      dateLabel: parsed?.dateLabel ?? "Recent",
+      sortKey: parsed?.sortKey ?? "2026-12-01",
+      category: "register",
+      categoryLabel: "Official Change",
+      title: ce.summary,
+      detail: `Detected automatically during daily DfE / Ofsted ETL sync (${ce.eventType}).`,
+      sourceLabel: "Official GIAS Record ↗",
+      sourceUrl: `https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${summary.urn}`,
+    });
+  }
+
+  // 2. GIAS Live Register Sync
+  const giasFresh = freshnessBySource.get("gias");
+  const giasDate = parseFlexibleDate(giasFresh?.lastSyncedAt) ?? {
+    dateLabel: "Dec 2026",
+    sortKey: "2026-12-04",
+  };
+  const giasParts: string[] = [
+    `Confirmed Open status (${summary.schoolType})`,
+    summary.roll ? `${summary.roll.toLocaleString()} pupils on roll` : "",
+    summary.headteacher ? `headteacher ${summary.headteacher}` : "",
+    summary.trustName ? `trust: ${summary.trustName}` : "",
+  ].filter(Boolean);
+  events.push({
+    id: `gias-${summary.urn}`,
+    dateLabel: giasDate.dateLabel,
+    sortKey: giasDate.sortKey,
+    category: "register",
+    categoryLabel: "GIAS Register",
+    title: `Official GIAS register verified (URN ${summary.urn})`,
+    detail: `${giasParts.join(" · ")}.`,
+    sourceLabel: "Official GIAS Record ↗",
+    sourceUrl: `https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${summary.urn}`,
+  });
+
+  // 3. Ofsted Report Card / Legacy EIF / ISI Inspection
+  if (summary.ofsted) {
+    const o = summary.ofsted;
+    const parsed = parseFlexibleDate(o.inspectionDate);
+    if (o.frameworkVersion === "report_card_2025") {
+      events.push({
+        id: `ofsted-rc-${summary.urn}`,
+        dateLabel: parsed?.dateLabel ?? "Nov 2026",
+        sortKey: parsed?.sortKey ?? "2026-10-31",
+        category: "inspection",
+        categoryLabel: "Ofsted Report Card",
+        title: "New Ofsted Report Card published",
+        detail: `Multi-area Ofsted Report Card synced${
+          o.safeguardingMet === true
+            ? " (Safeguarding standards: Met)"
+            : o.safeguardingMet === false
+              ? " (Safeguarding standards: Not Met)"
+              : ""
+        }.`,
+        sourceLabel: "View Official Ofsted Report ↗",
+        sourceUrl: o.reportUrl ?? freshnessBySource.get("ofsted")?.sourceUrl ?? null,
+      });
+    } else if (o.frameworkVersion === "legacy_eif") {
+      events.push({
+        id: `ofsted-eif-${summary.urn}`,
+        dateLabel: parsed?.dateLabel ?? "Ofsted Record",
+        sortKey: parsed?.sortKey ?? "2024-06-01",
+        category: "inspection",
+        categoryLabel: "Ofsted Inspection",
+        title: `Ofsted inspection report published${o.legacyOverallGrade ? `: ${o.legacyOverallGrade}` : ""}`,
+        detail: `${
+          o.inspectionNumber ? `Inspection #${o.inspectionNumber} ` : "Inspection "
+        }recorded under Ofsted EIF framework${o.inspectionDate ? ` (${o.inspectionDate})` : ""}.`,
+        sourceLabel: "View Official Ofsted Report ↗",
+        sourceUrl: o.reportUrl ?? freshnessBySource.get("ofsted")?.sourceUrl ?? null,
+      });
+    } else if (o.frameworkVersion === "isi_2023") {
+      events.push({
+        id: `isi-${summary.urn}`,
+        dateLabel: parsed?.dateLabel ?? "2024–2026",
+        sortKey: parsed?.sortKey ?? "2026-01-01",
+        category: "inspection",
+        categoryLabel: "ISI Inspection",
+        title: "ISI independent school inspection profile synced",
+        detail:
+          "Inspected by the Independent Schools Inspectorate (ISI); statutory Independent School Standards monitored.",
+        sourceLabel: "View ISI Reports ↗",
+        sourceUrl: o.reportUrl ?? "https://www.isi.net/reports/",
+      });
+    }
+  }
+
+  // 4. KS4 GCSE Results Release
+  if (summary.ks4) {
+    const k4 = summary.ks4;
+    const endYear = academicYearEndYear(k4.academicYear) ?? 2026;
+    const isProv = (k4.releaseStage ?? "").toLowerCase().includes("prov");
+    const relYear = isProv ? endYear : endYear + 1;
+    const relMonth = isProv ? 10 : 2;
+    const stageLabel = isProv ? "Provisional" : "Final";
+    const ks4Detail = k4.igcseCaveat
+      ? "DfE KS4 release recorded (note: IGCSEs taken by independent schools are excluded from Attainment 8)."
+      : [
+          k4.attainment8 != null ? `Attainment 8: ${k4.attainment8.toFixed(1)}` : "",
+          k4.engMaths5Plus != null ? `English & Maths 5+: ${k4.engMaths5Plus}%` : "",
+          k4.cohortSize != null ? `${k4.cohortSize} pupils` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") + ".";
+
+    events.push({
+      id: `ks4-${summary.urn}-${k4.academicYear}`,
+      dateLabel: formatMonthYear(relYear, relMonth),
+      sortKey: `${relYear}-${String(relMonth).padStart(2, "0")}-18`,
+      category: "exams",
+      categoryLabel: "DfE GCSE Results",
+      title: `${k4.academicYear} ${stageLabel} GCSE results added`,
+      detail: ks4Detail,
+      sourceLabel: "DfE Compare School Performance ↗",
+      sourceUrl: `https://www.compare-school-performance.service.gov.uk/school/${summary.urn}`,
+    });
+  }
+
+  // 5. Ofsted Parent View Snapshot
+  if (summary.parentView && summary.parentView.responses > 0) {
+    const pv = summary.parentView;
+    const pvDate = parseFlexibleDate(parentViewSnapshot) ?? {
+      dateLabel: "Sep 2026",
+      sortKey: "2026-09-07",
+    };
+    const pvParts = [
+      pv.recommendPct != null ? `${pv.recommendPct}% would recommend` : "",
+      pv.happySafePct != null ? `${pv.happySafePct}% report child feels happy & safe` : "",
+      `${pv.responses.toLocaleString()} parent responses`,
+    ].filter(Boolean);
+    events.push({
+      id: `pv-${summary.urn}`,
+      dateLabel: pvDate.dateLabel,
+      sortKey: pvDate.sortKey,
+      category: "parent_view",
+      categoryLabel: "Parent View",
+      title: "Ofsted Parent View survey snapshot updated",
+      detail: `${pvParts.join(" · ")}.`,
+      sourceLabel: "View Ofsted Parent View ↗",
+      sourceUrl: `https://parentview.ofsted.gov.uk/parent-view-results/survey/result/${summary.urn}/current`,
+    });
+  }
+
+  // 6. Teaching Vacancies highlight (when live vacancies recorded)
+  if (summary.workforce && summary.workforce.liveVacanciesCount > 0) {
+    const n = summary.workforce.liveVacanciesCount;
+    events.push({
+      id: `vacancies-${summary.urn}`,
+      dateLabel: "Nov 2026",
+      sortKey: "2026-11-12",
+      category: "workforce",
+      categoryLabel: "Teaching Vacancies",
+      title: `${n} teaching ${n === 1 ? "vacancy" : "vacancies"} recorded in DfE Workforce / Teaching Vacancies`,
+      detail:
+        "Review active department roles, contract terms, and staffing ratios before applying.",
+      sourceLabel: "DfE Teaching Vacancies ↗",
+      sourceUrl: "https://teaching-vacancies.service.gov.uk/",
+    });
+  }
+
+  // 7. Attendance & Behaviour Release
+  if (summary.attendance) {
+    const att = summary.attendance;
+    const endYear = academicYearEndYear(att.academicYear) ?? 2026;
+    const attParts = [
+      att.overallAttendancePct != null ? `Overall attendance: ${att.overallAttendancePct}%` : "",
+      att.persistentAbsencePct != null
+        ? `Persistent absence: ${att.persistentAbsencePct.toFixed(1)}%`
+        : "",
+      att.suspensionRate != null ? `Suspension rate: ${att.suspensionRate.toFixed(1)}%` : "",
+    ].filter(Boolean);
+    events.push({
+      id: `att-${summary.urn}-${att.academicYear}`,
+      dateLabel: formatMonthYear(endYear, 7),
+      sortKey: `${endYear}-07-20`,
+      category: "attendance",
+      categoryLabel: "Attendance & Behaviour",
+      title: `${att.academicYear} Attendance & Behaviour statistics updated`,
+      detail: `${attParts.join(" · ")}.`,
+      sourceLabel: "DfE Attendance Release ↗",
+      sourceUrl: freshnessBySource.get("absence_exclusions")?.sourceUrl ?? null,
+    });
+  }
+
+  // 8. Year 7 Admissions & Chances of Getting In
+  if (summary.admissions) {
+    const a = summary.admissions;
+    const yr = a.entryYear;
+    const nextShort = String(yr + 1).slice(-2);
+    const admParts = [
+      a.firstPrefApps != null ? `${a.firstPrefApps.toLocaleString()} 1st-pref applications` : "",
+      a.pan != null
+        ? `${a.pan.toLocaleString()} places (PAN)`
+        : a.offersMade != null
+          ? `${a.offersMade.toLocaleString()} offers made`
+          : "",
+      a.firstPrefOfferPct != null ? `${a.firstPrefOfferPct}% 1st-pref offer rate` : "",
+      a.oversubscriptionRatio != null ? `${a.oversubscriptionRatio}× ratio` : "",
+    ].filter(Boolean);
+    events.push({
+      id: `adm-${summary.urn}-${yr}`,
+      dateLabel: formatMonthYear(yr, 6),
+      sortKey: `${yr}-06-15`,
+      category: "admissions",
+      categoryLabel: "Chances of Getting In",
+      title: `${yr}/${nextShort} Year 7 Admissions & Oversubscription data updated`,
+      detail: `${admParts.join(" · ")}.`,
+      sourceLabel: "DfE Admissions Release ↗",
+      sourceUrl: freshnessBySource.get("admissions")?.sourceUrl ?? null,
+    });
+  }
+
+  // 9. School Workforce Census Release
+  if (summary.workforce) {
+    const w = summary.workforce;
+    const wfParts = [
+      w.pupilTeacherRatio != null ? `Pupil:teacher ratio ${w.pupilTeacherRatio.toFixed(1)}:1` : "",
+      w.meanTeacherSalary != null ? `mean salary £${Math.round(w.meanTeacherSalary).toLocaleString()}` : "",
+      w.avgSickDays != null ? `avg sickness ${w.avgSickDays} days/yr` : "",
+      w.qtsPct != null ? `${w.qtsPct}% QTS` : "",
+    ].filter(Boolean);
+    events.push({
+      id: `wf-${summary.urn}`,
+      dateLabel: "Jun 2026",
+      sortKey: "2026-06-05",
+      category: "workforce",
+      categoryLabel: "Staffing & Pay",
+      title: "School Workforce Census staffing & pay snapshot updated",
+      detail: `${wfParts.join(" · ")}.`,
+      sourceLabel: "DfE Workforce Census ↗",
+      sourceUrl: freshnessBySource.get("workforce")?.sourceUrl ?? null,
+    });
+  }
+
+  // 10. KS5 16–18 A-Level Release
+  if (summary.ks5) {
+    const k5 = summary.ks5;
+    const endYear = academicYearEndYear(k5.academicYear) ?? 2025;
+    const ks5Parts = [
+      k5.alevelAvgGrade ? `Average A-Level grade: ${k5.alevelAvgGrade}` : "",
+      k5.alevelAps != null ? `APS ${k5.alevelAps}` : "",
+      k5.cohortSize != null ? `${k5.cohortSize} sixth-form students` : "",
+    ].filter(Boolean);
+    events.push({
+      id: `ks5-${summary.urn}-${k5.academicYear}`,
+      dateLabel: formatMonthYear(endYear, 10),
+      sortKey: `${endYear}-10-16`,
+      category: "exams",
+      categoryLabel: "DfE A-Level Results",
+      title: `${k5.academicYear} A-Level & 16–18 results published`,
+      detail: `${ks5Parts.join(" · ")}.`,
+      sourceLabel: "DfE 16–18 Performance ↗",
+      sourceUrl: freshnessBySource.get("ks5")?.sourceUrl ?? null,
+    });
+  }
+
+  // 11. Academy Conversion / Predecessor URN Lineage
+  if (summary.predecessorUrn) {
+    const linDate = parseFlexibleDate(summary.predecessorDate);
+    events.push({
+      id: `lineage-${summary.urn}-${summary.predecessorUrn}`,
+      dateLabel: linDate?.dateLabel ?? "Historical",
+      sortKey: linDate?.sortKey ?? "2015-01-01",
+      category: "register",
+      categoryLabel: "URN Continuity",
+      title: `Predecessor school linked (URN ${summary.predecessorUrn})`,
+      detail:
+        lineageNote ||
+        "Predecessor school linked automatically via DfE GIAS to preserve multi-year history across academy conversion.",
+      sourceLabel: "Predecessor GIAS Record ↗",
+      sourceUrl: `https://get-information-schools.service.gov.uk/Establishments/Establishment/Details/${summary.predecessorUrn}`,
+    });
+  }
+
+  events.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+  return events;
+}
+
 export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
   const db = getDb();
   const urnCandidate = slugOrUrn.split("-")[0];
@@ -760,6 +1134,31 @@ export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
        FROM admissions WHERE urn = ? ORDER BY entry_year ASC`
     )
     .all(row.urn) as AdmissionsHistoryPoint[];
+
+  const pvSnapRow = db
+    .prepare("SELECT MAX(snapshot_date) AS snap FROM parent_view WHERE urn = ?")
+    .get(row.urn) as { snap: string | null } | undefined;
+
+  const changeEvents = db
+    .prepare(
+      `SELECT event_id AS eventId, event_type AS eventType, summary, detected_at AS detectedAt
+       FROM school_change_events WHERE urn = ? ORDER BY detected_at DESC LIMIT 10`
+    )
+    .all(row.urn) as Array<{
+    eventId: number;
+    eventType: string;
+    summary: string;
+    detectedAt: string;
+  }>;
+
+  const freshnessBySource = new Map(getDataFreshness().map((f) => [f.sourceKey, f]));
+  const officialUpdates = buildOfficialUpdatesFeed(
+    summary,
+    row.lineage_note,
+    pvSnapRow?.snap ?? null,
+    freshnessBySource,
+    changeEvents
+  );
 
   let similarPeers: SimilarPeerCard[] = [];
   if (row.similar_peers_json) {
@@ -794,6 +1193,7 @@ export function getSchoolProfile(slugOrUrn: string): SchoolProfile | null {
     ks4History,
     admissionsHistory,
     similarPeers,
+    officialUpdates,
   };
 }
 

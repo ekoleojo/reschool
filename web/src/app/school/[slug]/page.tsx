@@ -55,9 +55,20 @@ export default async function SchoolProfilePage({
   const siteUrl = getSiteUrl();
   const pageUrl = `${siteUrl}/school/${school.slug}`;
 
+  const latestUpdateIso = school.officialUpdates[0]?.sortKey ?? "2026-12-04";
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${pageUrl}#webpage`,
+        url: pageUrl,
+        name: `${school.name} (URN ${school.urn})`,
+        dateModified: latestUpdateIso,
+        isPartOf: { "@id": `${siteUrl}/#website` },
+        about: { "@id": `${pageUrl}#school` },
+      },
       {
         "@type": "School",
         "@id": `${pageUrl}#school`,

@@ -187,11 +187,33 @@ export interface SimilarPeerCard {
   contextualDeltaA8: number | null;
 }
 
+export type OfficialUpdateCategory =
+  | "inspection"
+  | "exams"
+  | "admissions"
+  | "attendance"
+  | "workforce"
+  | "parent_view"
+  | "register";
+
+export interface OfficialUpdateEvent {
+  id: string;
+  dateLabel: string;
+  sortKey: string;
+  category: OfficialUpdateCategory;
+  categoryLabel: string;
+  title: string;
+  detail: string;
+  sourceLabel: string;
+  sourceUrl: string | null;
+}
+
 export interface SchoolProfile extends SchoolSummary {
   lineageNote: string | null;
   ks4History: Ks4HistoryPoint[];
   admissionsHistory: AdmissionsHistoryPoint[];
   similarPeers: SimilarPeerCard[];
+  officialUpdates: OfficialUpdateEvent[];
 }
 
 export interface DataFreshnessItem {
