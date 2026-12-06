@@ -2444,6 +2444,355 @@ select {
   }
 }
 
+/* ==========================================================================
+   OPTION A: OFFICIAL SCHOOL CULTURE & SENTIMENT CARD
+   ========================================================================== */
+.culture-card {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #b8ddcd;
+}
+
+.culture-card-head {
+  padding: 16px 20px;
+  background: linear-gradient(180deg, #eff8f4 0%, #e6f4ee 100%);
+  border-bottom: 1px solid #cbe6da;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.culture-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.culture-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.culture-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.culture-subtitle {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.culture-verdict {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.culture-verdict-strong {
+  background: #157355;
+  color: #ffffff;
+}
+
+.culture-verdict-positive {
+  background: var(--brand-navy);
+  color: #ffffff;
+}
+
+.culture-verdict-mixed {
+  background: var(--status-warning);
+  color: #ffffff;
+}
+
+.culture-verdict-unavailable {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-secondary);
+}
+
+.culture-confidence {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+}
+
+.culture-confidence-high {
+  border-color: rgba(21, 115, 85, 0.35);
+  color: #157355;
+}
+
+.culture-confidence-moderate {
+  border-color: rgba(21, 59, 94, 0.3);
+  color: var(--brand-navy);
+}
+
+.culture-confidence-early {
+  border-color: rgba(166, 95, 14, 0.35);
+  color: var(--status-warning);
+}
+
+.culture-card-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.culture-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.culture-ofsted-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.culture-ofsted-tag {
+  font-size: 11.5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.culture-ofsted-tag strong.tone-good {
+  color: #157355;
+}
+
+.culture-ofsted-tag strong.tone-neutral {
+  color: var(--brand-navy);
+}
+
+.culture-ofsted-tag strong.tone-warn {
+  color: var(--status-warning);
+}
+
+.culture-bars-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.culture-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+
+.culture-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.culture-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.culture-bar-label {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.culture-bar-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.culture-bar-delta {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.culture-bar-delta.good {
+  color: #157355;
+}
+
+.culture-bar-delta.warn {
+  color: var(--status-warning);
+}
+
+.culture-bar-track {
+  position: relative;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+
+.culture-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 200ms ease;
+}
+
+.culture-bar-fill.good {
+  background: #157355;
+}
+
+.culture-bar-fill.warn {
+  background: #c97a16;
+}
+
+.culture-bench-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 15px;
+  border-radius: 2px;
+  background: rgba(20, 27, 36, 0.72);
+}
+
+.culture-bars-caption {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.culture-empty-note {
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--bg-page);
+  border: 1px solid var(--border-hairline);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.culture-empty-note strong {
+  color: var(--ink-primary);
+}
+
+.culture-themes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.culture-theme-box {
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+}
+
+.culture-theme-strengths {
+  background: #f2faf6;
+  border-color: #c2e3d4;
+}
+
+.culture-theme-watch {
+  background: #fef8ef;
+  border-color: #eed6b1;
+}
+
+.culture-theme-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 7px;
+}
+
+.culture-theme-title-good {
+  color: #157355;
+}
+
+.culture-theme-title-warn {
+  color: var(--status-warning);
+}
+
+.culture-theme-list {
+  margin: 0;
+  padding-left: 17px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+}
+
+.culture-theme-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.culture-links-bar {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.culture-links-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.culture-links-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.culture-legal-note {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.scan-sentiment-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #eff8f4;
+  border: 1px solid #c3e2d4;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0e4a36;
+  align-self: flex-start;
+}
+
+@media (max-width: 760px) {
+  .culture-bars-grid,
+  .culture-themes-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media print {
   .site-header,
   .compare-tray,

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { ENGLAND_BENCHMARKS, PILLAR_METADATA } from "@/lib/scoring";
+import { analyzeSchoolCulture, SENTIMENT_BENCHMARKS } from "@/lib/sentiment";
 import type { SchoolSummary } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 
@@ -110,7 +111,7 @@ const ROWS: CompareRow[] = [
     englandAvg: `${ENGLAND_BENCHMARKS.russellGroupPct}%`,
   },
   {
-    group: "Chances of Getting In, Attendance & Parent View",
+    group: "Chances of Getting In & Attendance",
     label: "1st-Pref Offer Rate",
     display: (s) =>
       s.admissions?.firstPrefOfferPct != null ? `${s.admissions.firstPrefOfferPct}%` : "Independent",
@@ -137,14 +138,81 @@ const ROWS: CompareRow[] = [
     englandAvg: `${ENGLAND_BENCHMARKS.suspensionRate}%`,
   },
   {
-    label: "Parent View: Would Recommend",
-    display: (s) =>
-      s.parentView?.recommendPct != null
-        ? `${s.parentView.recommendPct}% (${s.parentView.responses})`
-        : "Not published",
-    raw: (s) => s.parentView?.recommendPct ?? null,
+    group: "School Culture & Official Sentiment (Ofsted Parent View)",
+    label: "Official Sentiment Pulse",
+    display: (s) => {
+      const a = analyzeSchoolCulture(s);
+      return a.hasParentSurvey
+        ? `${a.verdict.shortLabel} (${a.confidence.shortLabel})`
+        : a.verdict.shortLabel;
+    },
+    raw: (s) => analyzeSchoolCulture(s).verdict.compositePct,
     higherBetter: true,
-    englandAvg: `${ENGLAND_BENCHMARKS.recommendPct}%`,
+    englandAvg: "64.1 avg",
+  },
+  {
+    label: "Parents Would Recommend",
+    display: (s) =>
+      s.parentView?.recommendPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.recommendPct}% (${s.parentView.responses})`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10 ? (s.parentView.recommendPct ?? null) : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.recommendPct}%`,
+  },
+  {
+    label: "Child Happy & Feels Safe",
+    display: (s) =>
+      s.parentView?.happySafePct != null && s.parentView.responses >= 10
+        ? `${s.parentView.happySafePct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10 ? (s.parentView.happySafePct ?? null) : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.happySafePct}%`,
+  },
+  {
+    label: "Bullying Handled Well",
+    display: (s) =>
+      s.parentView?.bullyingHandledPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.bullyingHandledPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10
+        ? (s.parentView.bullyingHandledPct ?? null)
+        : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.bullyingHandledPct}%`,
+  },
+  {
+    label: "SEND Support Satisfaction",
+    display: (s) =>
+      s.parentView?.sendSupportPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.sendSupportPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10 ? (s.parentView.sendSupportPct ?? null) : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.sendSupportPct}%`,
+  },
+  {
+    label: "Key Official Strength",
+    display: (s) => analyzeSchoolCulture(s).strengths[0] ?? "In line with England averages",
+    englandAvg: "—",
+  },
+  {
+    label: "Key Official Watch Area",
+    display: (s) => analyzeSchoolCulture(s).watchAreas[0] ?? "None flagged",
+    englandAvg: "—",
   },
   {
     group: "Staffing, Workload & Stability",

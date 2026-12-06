@@ -10,6 +10,7 @@ import type { SchoolProfile } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 import { OfficialUpdatesFeed } from "./OfficialUpdatesFeed";
 import { ContextualDeltaBadge, InspectionBadge } from "./SchoolBadges";
+import { SchoolCultureSentimentCard } from "./SchoolCultureSentimentCard";
 import { SchoolFaqSection } from "./SchoolFaqSection";
 import {
   IntakeCompositionBubbles,
@@ -292,6 +293,9 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
       <PillarScoreBubbles school={school} />
       <SchoolBenchmarkBars school={school} />
 
+      {/* OPTION A: OFFICIAL SCHOOL CULTURE & SENTIMENT CARD */}
+      <SchoolCultureSentimentCard school={school} />
+
       {/* AUTOMATED OFFICIAL UPDATES FEED (ZERO EDITORIAL RISK) */}
       <OfficialUpdatesFeed
         updates={school.officialUpdates}
@@ -307,10 +311,12 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
           <strong>
             {persona === "teacher"
               ? "Teacher Recruitment Layout (Staffing, Workload & Behaviour prioritised)"
-              : "Parent Admission Layout (Academics, Chances of Getting In & Inspection prioritised)"}
+              : persona === "student"
+                ? "Student Sixth Form & GCSE Layout (Academics, Destinations & Inspection prioritised)"
+                : "Parent Admission Layout (Academics, Chances of Getting In & Inspection prioritised)"}
           </strong>
         </span>
-        <span>Toggle Parent / Teacher Mode in the header to reorder cards</span>
+        <span>Toggle Parent / Student / Teacher Mode in the header to reorder cards</span>
       </div>
 
       {/* 2-COLUMN PROFILE MODULE GRID */}

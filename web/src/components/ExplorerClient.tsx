@@ -11,6 +11,7 @@ import {
   RANKING_PRESETS,
 } from "@/lib/scoring";
 import type { CoverageStats, RegionCount } from "@/lib/queries";
+import { getCompactCultureLine } from "@/lib/sentiment";
 import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 
@@ -29,7 +30,7 @@ const SchoolMapLibre = dynamic(
   }
 );
 
-type SortKey = "score" | "a8" | "alevel" | "offer" | "ptr" | "distance";
+type SortKey = "score" | "a8" | "alevel" | "offer" | "ptr" | "sentiment" | "distance";
 
 interface ExplorerClientProps {
   initialSchools: SchoolSummary[];
@@ -172,6 +173,7 @@ export function ExplorerClient({
         });
         if (res.ok) {
           const data = await res.json();
+          if (controller.signal.aborted) return;
           if (needsExpandedPool) {
             setPoolLatched(true);
           }
@@ -181,6 +183,7 @@ export function ExplorerClient({
             totalMatched: data.totalMatched ?? (data.schools?.length ?? 0),
             resolvedPc: data.resolvedPostcode ? data.resolvedPostcode.postcode : null,
           });
+          setLoading(false);
         }
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
@@ -276,6 +279,18 @@ export function ExplorerClient({
           (a.school.workforce?.pupilTeacherRatio ?? 999) -
           (b.school.workforce?.pupilTeacherRatio ?? 999)
         );
+      }
+      if (sortBy === "sentiment") {
+        const aRec =
+          a.school.parentView && a.school.parentView.responses >= 10
+            ? (a.school.parentView.recommendPct ?? -1)
+            : -1;
+        const bRec =
+          b.school.parentView && b.school.parentView.responses >= 10
+            ? (b.school.parentView.recommendPct ?? -1)
+            : -1;
+        if (bRec !== aRec) return bRec - aRec;
+        return (b.school.parentView?.responses ?? 0) - (a.school.parentView?.responses ?? 0);
       }
       if (sortBy === "distance" && resolvedPc) {
         return (a.school.distanceMiles ?? 999) - (b.school.distanceMiles ?? 999);
@@ -816,6 +831,7 @@ export function ExplorerClient({
             </option>
             <option value="a8">Sort: Attainment 8 (High → Low)</option>
             <option value="alevel">Sort: A-Level Avg (High → Low)</option>
+            <option value="sentiment">Sort: Parent Sentiment (Recommend %)</option>
             <option value="offer">Sort: 1st-Pref Offer Rate (High → Low)</option>
             <option value="ptr">Sort: Pupil : Teacher (Lowest first)</option>
             {resolvedPc && <option value="distance">Sort: Nearest to {resolvedPc}</option>}
@@ -1193,6 +1209,13 @@ export function ExplorerClient({
                               </div>
                             ))}
                           </div>
+
+                          {(() => {
+                            const cultureLine = getCompactCultureLine(school, persona);
+                            return cultureLine ? (
+                              <div className="scan-sentiment-strip">{cultureLine}</div>
+                            ) : null;
+                          })()}
 
                           {school.scores.peerSummary && (
                             <p className="scan-peer-note">{school.scores.peerSummary}</p>
