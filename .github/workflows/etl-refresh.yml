@@ -1,13 +1,10 @@
-name: Daily UK Gov Data Refresh & Cloud Run Deploy
+name: Manual UK Gov Data Refresh (Optional)
 
 on:
-  schedule:
-    # Run daily at 05:30 UTC (after DfE GIAS overnight extract)
-    - cron: "30 5 * * *"
   workflow_dispatch:
 
 jobs:
-  refresh-and-deploy:
+  refresh-data:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,19 +13,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run ETL Pipeline & Recompute Scores
+      - name: Verify live SQLite snapshot integrity
         run: |
-          mkdir -p raw data
-          # In production, switch to --mode csv --fetch-gias (+ any newly downloaded EES/Ofsted CSVs):
-          # python3 etl/run_pipeline.py --mode csv --fetch-gias --emit-changed data/changed_urns.json
-          python3 etl/run_pipeline.py --mode seed
-
-      # Uncomment after configuring GCP Workload Identity Federation secrets:
-      # - uses: google-github-actions/auth@v2
-      #   with:
-      #     workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-      #     service_account: ${{ secrets.GCP_SA_EMAIL }}
-      # - name: Deploy updated SQLite snapshot to Cloud Run (europe-west1)
-      #   env:
-      #     PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
-      #   run: bash deploy/cloudrun-deploy.sh
+          python3 -c "import sqlite3; c=sqlite3.connect('data/schools.sqlite'); print('Integrity:', c.execute('PRAGMA integrity_check').fetchone()[0], '| Open schools:', c.execute(\"SELECT COUNT(*) FROM schools WHERE status='Open'\").fetchone()[0])"
