@@ -128,40 +128,63 @@ export default function RootLayout({
             <div className="container">{children}</div>
           </main>
           <footer className="site-footer">
-            <div className="container footer-inner">
-              <div>
-                <strong>ReSchool</strong> (<span className="mono">reschool.uk</span>) · Independent
-                secondary school intelligence for parents, students, teachers, and school leaders
-                across England.
+            <div className="container footer-shell">
+              <div className="footer-grid">
+                <div className="footer-brand-col">
+                  <div className="footer-brand-name">
+                    ReSchool<span className="footer-brand-tld">.uk</span>
+                  </div>
+                  <p className="footer-brand-desc">
+                    Independent secondary school intelligence for parents, students, teachers, and
+                    school leaders across England—unified by official 6-digit URN.
+                  </p>
+                </div>
+
+                <nav className="footer-col" aria-label="Explore ReSchool">
+                  <div className="footer-col-title">Explore</div>
+                  <ul className="footer-link-list">
+                    <li><Link href="/">Explore &amp; Search Schools</Link></li>
+                    <li><Link href="/top-10">England Top 10 Rankings</Link></li>
+                    <li><Link href="/compare">Compare Side-by-Side</Link></li>
+                    <li><Link href="/trusts">Multi-Academy Trusts (MATs)</Link></li>
+                    <li><Link href="/shortlist">Mylist &amp; Saved Notes</Link></li>
+                  </ul>
+                </nav>
+
+                <nav className="footer-col" aria-label="Data and transparency">
+                  <div className="footer-col-title">Data &amp; Trust</div>
+                  <ul className="footer-link-list">
+                    <li><Link href="/updates">Latest Official Releases</Link></li>
+                    <li><Link href="/methodology">Methodology &amp; Audit Log</Link></li>
+                    <li><a href="/updates/feed.xml">Updates RSS Feed</a></li>
+                  </ul>
+                </nav>
+
+                <nav className="footer-col" aria-label="About and legal">
+                  <div className="footer-col-title">About &amp; Legal</div>
+                  <ul className="footer-link-list">
+                    <li><Link href="/about">About ReSchool</Link></li>
+                    <li><Link href="/contact">Contact Us</Link></li>
+                    <li><Link href="/privacy">Privacy Policy</Link></li>
+                    <li><Link href="/terms">Terms of Use</Link></li>
+                  </ul>
+                </nav>
               </div>
-              <nav className="footer-links" aria-label="Site and legal links">
-                <Link href="/compare">Compare Schools Side-by-Side</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/trusts">Browse MAT Directory</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/updates">Latest School Releases</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/methodology">Ranking Methodology &amp; Data Freshness Audit Log</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/about">About Us</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/contact">Contact Us</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/privacy">Privacy Policy</Link>
-                <span aria-hidden="true">·</span>
-                <Link href="/terms">Terms of Use</Link>
-              </nav>
-              <div>
-                Contains public sector information licensed under the{" "}
-                <a
-                  href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
-                  target="_blank"
-                  rel="noreferrer"
-                  style={{ textDecoration: "underline" }}
-                >
-                  Open Government Licence v3.0
-                </a>{" "}
-                from the Department for Education and Ofsted.
+
+              <div className="footer-bottom">
+                <div>
+                  Contains public sector information licensed under the{" "}
+                  <a
+                    href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="footer-ogl-link"
+                  >
+                    Open Government Licence v3.0
+                  </a>{" "}
+                  from the Department for Education and Ofsted.
+                </div>
+                <div className="footer-meta-right mono">reschool.uk · England Secondary Data</div>
               </div>
             </div>
           </footer>

@@ -22,7 +22,7 @@ export default function HomePage() {
 
       {/* COMPACT EDITORIAL VALUE STRIP */}
       <section className="editorial-pair" aria-label="Built for parents, students, and educators">
-        <div className="panel editorial-card">
+        <div className="panel editorial-card editorial-card-parents">
           <div className="editorial-eyebrow editorial-eyebrow-success">
             Parents, Carers &amp; Students
           </div>
@@ -34,7 +34,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="panel editorial-card">
+        <div className="panel editorial-card editorial-card-teachers">
           <div className="editorial-eyebrow editorial-eyebrow-navy">
             Teachers &amp; School Leaders
           </div>
