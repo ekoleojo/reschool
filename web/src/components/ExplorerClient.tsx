@@ -63,6 +63,35 @@ function getScoreTier(isRanked: boolean, score: number | null): "high" | "mid" |
   return "low";
 }
 
+function getPlainSchoolType(school: SchoolSummary): string {
+  if (school.sector === "independent") return "Independent";
+  if (school.admissionsPolicy.startsWith("Selective")) return "State Grammar";
+  return "Non-Selective State";
+}
+
+function getPlainGcseNote(delta: number | null, igcseCaveat: boolean): string {
+  if (igcseCaveat) return "Takes IGCSEs";
+  if (delta == null) return `Eng avg ${ENGLAND_BENCHMARKS.attainment8}`;
+  if (delta >= 8) return "Top vs peers";
+  if (delta >= 2) return "Above peers";
+  if (delta >= -2) return "In line";
+  return "Below peers";
+}
+
+function getPlainOfferNote(
+  offerPct: number | null,
+  sector: "state" | "independent",
+  isSelective: boolean
+): string {
+  if (sector === "independent" || offerPct == null) {
+    return sector === "independent" ? "Direct apply" : isSelective ? "Entrance test" : "Local council";
+  }
+  if (offerPct < 45) return "Competitive";
+  if (offerPct < 65) return "Oversubscribed";
+  if (offerPct < 85) return "Good chance";
+  return "Likely offer";
+}
+
 export function ExplorerClient({
   initialSchools,
   totalDbSchools,
@@ -389,19 +418,19 @@ export function ExplorerClient({
     persona === "teacher"
       ? "Research any England school before you apply."
       : persona === "student"
-        ? "Track GCSE, A-Level & Sixth Form outcomes across England."
-        : "Every England secondary school—decoded.";
+        ? "Compare GCSE & Sixth Form schools across England."
+        : "Find the right secondary school near you.";
 
   const heroSub =
     persona === "teacher"
-      ? "Schools where staff thrive are schools where pupils thrive. Inspect pupil-to-teacher ratios, pay, sickness, behaviour, and MAT trends by official URN."
+      ? "Inspect pupil-to-teacher ratios, mean pay, staff sickness, behaviour climate, and school trust trends."
       : persona === "student"
-        ? "Compare Sixth Form A-Level grades, university destinations, GCSE Attainment 8, and Ofsted inspection reports by official 6-digit URN."
-        : "Compare GCSE & A-Level progress, Ofsted Report Cards, chances of getting in, and staffing stability by official 6-digit URN.";
+        ? "Check A-Level average grades, GCSE results, university destinations, and how happy pupils feel."
+        : "Search by postcode or school name to see GCSE results, parent ratings, Ofsted reports, and chances of getting in.";
 
   return (
     <div className="stack-md">
-      {/* OPTION 1: COMPACT ~185px FRAMED SEARCH-HERO BANNER + OVERLAPPING COMMAND SEARCH CARD */}
+      {/* COMPACT FRIENDLY HERO + OVERLAPPING SIMPLIFIED SEARCH CARD */}
       <section className="hero-cluster" aria-label="Search England secondary schools">
         <div className="hero-banner">
           <Image
@@ -417,14 +446,14 @@ export function ExplorerClient({
           <div className="hero-banner-content">
             <div className="hero-banner-eyebrow">
               <span className="hero-banner-dot" aria-hidden="true" />
-              Official UK DfE &amp; Ofsted Data · 2025/26
+              Official UK Gov &amp; Ofsted Data · Free &amp; Independent
             </div>
             <h1 className="hero-banner-title serif">{heroTitle}</h1>
             <p className="hero-banner-sub">{heroSub}</p>
           </div>
         </div>
 
-        {/* ELEVATED UNIFIED COMMAND SEARCH BAR */}
+        {/* ELEVATED UNIFIED SEARCH BAR */}
         <div id="school-explorer" className="command-card">
           <div className="command-main-row">
             <div className="command-search-box">
@@ -454,8 +483,8 @@ export function ExplorerClient({
                     setPage(1);
                   }
                 }}
-                placeholder="Search school name, UK postcode (e.g. SW1A, M1), URN, or trust..."
-                aria-label="Search school name, UK postcode, URN, or trust"
+                placeholder="Postcode (e.g. SW1A) or school..."
+                aria-label="Search by UK postcode or school name"
               />
               {searchInput && (
                 <button
@@ -475,7 +504,7 @@ export function ExplorerClient({
             <div className="command-controls">
               <select
                 id="filter-region"
-                className="select command-select"
+                className="select command-select command-desktop-only"
                 value={region}
                 onChange={(e) => {
                   setRegion(e.target.value);
@@ -483,7 +512,7 @@ export function ExplorerClient({
                 }}
                 aria-label="Filter by England region"
               >
-                <option value="all">All England Regions</option>
+                <option value="all">All England</option>
                 {regions.map((r) => (
                   <option key={r} value={r}>
                     {r}
@@ -493,7 +522,7 @@ export function ExplorerClient({
 
               <select
                 id="search-radius"
-                className="select command-select command-select-radius"
+                className="select command-select command-select-radius command-desktop-only"
                 value={radius}
                 onChange={(e) => {
                   setRadius(e.target.value);
@@ -525,17 +554,61 @@ export function ExplorerClient({
                 >
                   <path d="M3 6h18M7 12h10M10 18h4" />
                 </svg>
-                <span>Filters</span>
-                {activeFilterCount > 0 && (
-                  <span className="nav-badge">{activeFilterCount}</span>
+                <span>
+                  <span className="hide-sm">More </span>Filters
+                </span>
+                {(activeFilterCount > 0 || region !== "all") && (
+                  <span className="nav-badge">
+                    {activeFilterCount + (region !== "all" ? 1 : 0)}
+                  </span>
                 )}
               </button>
             </div>
           </div>
 
-          {/* COLLAPSIBLE FILTERS DRAWER */}
+          {/* COLLAPSIBLE MORE FILTERS DRAWER (INCLUDES MOBILE REGION/RADIUS + TUCKED RANKING BUILDER) */}
           {filtersOpen && (
             <div className="command-filters-drawer">
+              <div className="command-filters-mobile-selects">
+                <label className="mobile-filter-field">
+                  <span>Region</span>
+                  <select
+                    className="select command-select"
+                    value={region}
+                    onChange={(e) => {
+                      setRegion(e.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Filter by region"
+                  >
+                    <option value="all">All England</option>
+                    {regions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="mobile-filter-field">
+                  <span>Distance</span>
+                  <select
+                    className="select command-select"
+                    value={radius}
+                    onChange={(e) => {
+                      setRadius(e.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Distance radius"
+                  >
+                    <option value="5">Within 5 mi</option>
+                    <option value="15">Within 15 mi</option>
+                    <option value="30">Within 30 mi</option>
+                    <option value="60">Within 60 mi</option>
+                  </select>
+                </label>
+              </div>
+
               <div className="command-filters-left">
                 <div className="segmented segmented-compact" role="group" aria-label="Sector filter">
                   {(["all", "state", "independent"] as const).map((sec) => (
@@ -549,9 +622,9 @@ export function ExplorerClient({
                       className={`seg-btn ${sector === sec ? "active" : ""}`}
                     >
                       {sec === "all"
-                        ? "All Sectors"
+                        ? "All Schools"
                         : sec === "state"
-                          ? "State-Funded"
+                          ? "Free State"
                           : "Independent"}
                     </button>
                   ))}
@@ -567,7 +640,7 @@ export function ExplorerClient({
                       setPage(1);
                     }}
                   />
-                  Exclude Selective / Grammar
+                  Exclude Grammar / Selective
                 </label>
 
                 <label className="checkbox-label">
@@ -580,23 +653,47 @@ export function ExplorerClient({
                       setPage(1);
                     }}
                   />
-                  Has Sixth Form (11–18)
+                  Has Sixth Form (16–18)
+                </label>
+
+                <label className="checkbox-label">
+                  <input
+                    id="filter-top-fair"
+                    type="checkbox"
+                    checked={topFairOnly}
+                    onChange={(e) => {
+                      setTopFairOnly(e.target.checked);
+                      setPage(1);
+                    }}
+                  />
+                  Outperforms Similar Schools (+5 GCSE)
                 </label>
               </div>
 
-              <button
-                type="button"
-                className="command-reset-link"
-                onClick={resetAllFilters}
-              >
-                Reset filters
-              </button>
+              <div className="command-filters-advanced">
+                <button
+                  id="toggle-weights-btn"
+                  type="button"
+                  className={`btn btn-sm ${showWeights ? "btn-primary" : "btn-soft"}`}
+                  onClick={() => setShowWeights((v) => !v)}
+                  aria-expanded={showWeights}
+                >
+                  {showWeights ? "Hide Custom Ranking Weights" : "⚙ Build Your Own Ranking"}
+                </button>
+
+                <button
+                  type="button"
+                  className="command-reset-link"
+                  onClick={resetAllFilters}
+                >
+                  Reset filters
+                </button>
+              </div>
             </div>
           )}
 
-          {/* #1 ONE-TAP QUICK FILTER CHIPS */}
+          {/* 4 PLAIN-ENGLISH QUICK FILTER CHIPS (HORIZONTAL SWIPE ON MOBILE) */}
           <div className="quick-chips-bar" role="group" aria-label="Quick filters">
-            <span className="quick-chips-label">Quick filters:</span>
             <button
               id="chip-nonselective"
               type="button"
@@ -609,6 +706,17 @@ export function ExplorerClient({
               Non-Selective
             </button>
             <button
+              id="chip-sentiment"
+              type="button"
+              className={`quick-chip ${strongSentimentOnly ? "active" : ""}`}
+              onClick={() => {
+                setStrongSentimentOnly((v) => !v);
+                setPage(1);
+              }}
+            >
+              Parents Recommend 85%+
+            </button>
+            <button
               id="chip-sixth"
               type="button"
               className={`quick-chip ${sixthFormOnly ? "active" : ""}`}
@@ -617,7 +725,7 @@ export function ExplorerClient({
                 setPage(1);
               }}
             >
-              Sixth Form (11–18)
+              Sixth Form (16–18)
             </button>
             <button
               id="chip-state"
@@ -628,46 +736,12 @@ export function ExplorerClient({
                 setPage(1);
               }}
             >
-              State-Funded
-            </button>
-            <button
-              id="chip-independent"
-              type="button"
-              className={`quick-chip ${sector === "independent" ? "active" : ""}`}
-              onClick={() => {
-                setSector((s) => (s === "independent" ? "all" : "independent"));
-                setPage(1);
-              }}
-            >
-              Independent
-            </button>
-            <button
-              id="chip-fair"
-              type="button"
-              className={`quick-chip ${topFairOnly ? "active" : ""}`}
-              onClick={() => {
-                setTopFairOnly((v) => !v);
-                setPage(1);
-              }}
-            >
-              Top Fair Comparison (+5 A8)
-            </button>
-            <button
-              id="chip-sentiment"
-              type="button"
-              className={`quick-chip ${strongSentimentOnly ? "active" : ""}`}
-              onClick={() => {
-                setStrongSentimentOnly((v) => !v);
-                setPage(1);
-              }}
-            >
-              Strong Sentiment (85%+)
+              Free State Schools
             </button>
             {(activeFilterCount > 0 || region !== "all" || searchInput) && (
               <button
                 type="button"
-                className="command-reset-link"
-                style={{ marginLeft: "auto" }}
+                className="command-reset-link quick-chips-clear"
                 onClick={resetAllFilters}
               >
                 Clear all
@@ -677,59 +751,7 @@ export function ExplorerClient({
         </div>
       </section>
 
-      {/* COMPACT INLINE TRUST STRIP + ACTION PILLS */}
-      <div className="trust-action-strip" aria-label="Live coverage and explorer controls">
-        <div className="trust-inline-stats mono-nums">
-          <span>
-            <strong>{coverageStats.totalSchools.toLocaleString()}</strong> England schools{" "}
-            <span className="hide-xs">
-              ({coverageStats.stateSchools.toLocaleString()} state ·{" "}
-              {coverageStats.independentSchools.toLocaleString()} independent)
-            </span>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong>{coverageStats.totalTrusts.toLocaleString()}</strong> Trusts
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            <strong>{coverageStats.datasetsCount}</strong> Official UK Gov datasets
-          </span>
-        </div>
-
-        <div className="trust-action-pills">
-          <button
-            id="toggle-weights-btn"
-            type="button"
-            className={`btn btn-sm ${showWeights ? "btn-primary" : "btn-soft"}`}
-            onClick={() => setShowWeights((v) => !v)}
-            aria-expanded={showWeights}
-          >
-            {showWeights ? "Hide Ranking Builder" : "⚙ Build Your Own Ranking"}
-          </button>
-
-          <div className="segmented segmented-compact" role="group" aria-label="View layout">
-            <button
-              id="view-mode-list"
-              type="button"
-              onClick={() => setViewMode("list")}
-              className={`seg-btn ${viewMode === "list" ? "active" : ""}`}
-            >
-              List
-            </button>
-            <button
-              id="view-mode-map"
-              type="button"
-              onClick={() => setViewMode("map")}
-              className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
-            >
-              UK Map
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* COLLAPSIBLE BUILD YOUR OWN RANKING DRAWER */}
+      {/* COLLAPSIBLE BUILD YOUR OWN RANKING DRAWER (OPENED FROM MORE FILTERS) */}
       {showWeights && (
         <section className="panel" aria-label="Build your own ranking controls">
           <div
@@ -746,8 +768,8 @@ export function ExplorerClient({
                 Build Your Own Ranking
               </h2>
               <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--ink-muted)" }}>
-                Missing pillars re-normalise automatically; schools below 60% active-weight
-                coverage display as Partial Profiles.
+                Adjust how much weight ReSchool gives to GCSEs, Sixth Form, pastoral climate,
+                inclusion, parent views, and staffing.
               </p>
             </div>
             <div className="preset-strip">
@@ -800,17 +822,17 @@ export function ExplorerClient({
         </section>
       )}
 
-      {/* RESULTS META BAR + #3 SORT BY DROPDOWN */}
+      {/* CLEAN RESULTS META BAR + PLAIN-ENGLISH SORT + LIST/MAP TOGGLE */}
       <div id="results-anchor" className="results-bar">
         <div className="results-bar-left">
           <span>
             {isUpdating ? (
-              "Updating matching England schools…"
+              "Updating matching schools…"
             ) : (
               <>
                 Showing <strong>{rankedSchools.length.toLocaleString()}</strong>
                 {totalMatchedCount > rankedSchools.length
-                  ? ` of ${totalMatchedCount.toLocaleString()} matching`
+                  ? ` of ${totalMatchedCount.toLocaleString()}`
                   : ""}{" "}
                 schools
                 {region !== "all" ? (
@@ -828,27 +850,28 @@ export function ExplorerClient({
               </>
             )}
           </span>
-          <span className="hide-xs" aria-hidden="true">
-            ·
-          </span>
-          <span className="hide-xs">
-            <strong>
-              {persona === "teacher"
-                ? "Teacher"
-                : persona === "student"
-                  ? "Student"
-                  : "Parent"}
-            </strong>{" "}
-            {persona === "teacher"
-              ? "Staffing & Stability KPIs"
-              : persona === "student"
-                ? "GCSE, A-Level & Destinations KPIs"
-                : "Admission & Progress KPIs"}
-          </span>
         </div>
 
         <div className="results-bar-right">
-          <span className="results-tip hide-sm">Click any Score pill for pillar breakdown</span>
+          <div className="segmented segmented-compact" role="group" aria-label="View layout">
+            <button
+              id="view-mode-list"
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={`seg-btn ${viewMode === "list" ? "active" : ""}`}
+            >
+              List
+            </button>
+            <button
+              id="view-mode-map"
+              type="button"
+              onClick={() => setViewMode("map")}
+              className={`seg-btn ${viewMode === "map" ? "active" : ""}`}
+            >
+              Map
+            </button>
+          </div>
+
           <select
             id="sort-by"
             className="select sort-select"
@@ -860,16 +883,13 @@ export function ExplorerClient({
             aria-label="Sort schools by"
           >
             <option value="score">
-              Sort:{" "}
-              {activePreset === "custom"
-                ? "Custom Score"
-                : `ReSchool Score (${RANKING_PRESETS[activePreset].label})`}
+              Sort: {activePreset === "custom" ? "Custom Ranking" : "Best Overall"}
             </option>
-            <option value="a8">Sort: Attainment 8 (High → Low)</option>
-            <option value="alevel">Sort: A-Level Avg (High → Low)</option>
-            <option value="sentiment">Sort: Parent Sentiment (Recommend %)</option>
-            <option value="offer">Sort: 1st-Pref Offer Rate (High → Low)</option>
-            <option value="ptr">Sort: Pupil : Teacher (Lowest first)</option>
+            <option value="sentiment">Sort: Highest Parent Rating</option>
+            <option value="a8">Sort: Highest GCSE Results</option>
+            <option value="alevel">Sort: Highest A-Levels</option>
+            <option value="offer">Sort: Easiest to Get Into</option>
+            <option value="ptr">Sort: Smallest Class Ratios</option>
             {resolvedPc && <option value="distance">Sort: Nearest to {resolvedPc}</option>}
           </select>
         </div>
@@ -918,46 +938,68 @@ export function ExplorerClient({
                   const tier = getScoreTier(calc.isRanked, calc.score);
                   const ofstedShort = getInspectionShortLabel(school);
                   const fairDelta = school.scores.contextualDeltaA8;
-                  const fairDeltaStr =
-                    fairDelta != null
-                      ? `${fairDelta > 0 ? "+" : ""}${fairDelta.toFixed(1)} vs peers`
-                      : `Eng avg ${ENGLAND_BENCHMARKS.attainment8}`;
+                  const plainGcseSub = getPlainGcseNote(
+                    fairDelta,
+                    Boolean(school.ks4?.igcseCaveat)
+                  );
+                  const isSelective = school.admissionsPolicy.startsWith("Selective");
+                  const plainType = getPlainSchoolType(school);
+                  const pv = school.parentView;
+                  const hasSurvey = Boolean(pv && pv.responses >= 10 && pv.recommendPct != null);
 
                   const kpis =
                     persona === "parent"
                       ? [
                           {
-                            label: "Attainment 8",
+                            label: "GCSE Score",
                             val:
-                              school.ks4?.attainment8 != null
-                                ? `${school.ks4.attainment8.toFixed(1)}${school.ks4.igcseCaveat ? "*" : ""}`
-                                : "IGCSE*",
-                            sub: school.ks4?.igcseCaveat
-                              ? "IGCSEs excluded"
-                              : fairDeltaStr,
-                            tone: fairDelta != null && fairDelta >= 3 ? "good" : "",
+                              school.ks4?.attainment8 != null && !school.ks4.igcseCaveat
+                                ? school.ks4.attainment8.toFixed(1)
+                                : school.ks4?.igcseCaveat
+                                  ? "IGCSE"
+                                  : "—",
+                            sub: plainGcseSub,
+                            tone: fairDelta != null && fairDelta >= 2 ? "good" : "",
                           },
                           {
-                            label: "1st-Pref Offer",
+                            label: "Parent Rating",
+                            val: hasSurvey && pv?.recommendPct != null
+                              ? `${Math.round(pv.recommendPct)}%`
+                              : school.ofsted?.legacyOverallGrade
+                                ? school.ofsted.legacyOverallGrade
+                                : school.ofsted?.frameworkVersion === "report_card_2025"
+                                  ? "Report Card"
+                                  : school.sector === "independent"
+                                    ? "ISI"
+                                    : "—",
+                            sub: hasSurvey && pv
+                              ? `${pv.responses.toLocaleString()} parents`
+                              : school.sector === "independent"
+                                ? "ISI inspected"
+                                : "Ofsted rating",
+                            tone:
+                              hasSurvey && pv?.recommendPct != null && pv.recommendPct >= 85
+                                ? "good"
+                                : "",
+                          },
+                          {
+                            label: "Offer Rate",
                             val:
                               school.admissions?.firstPrefOfferPct != null
-                                ? `${school.admissions.firstPrefOfferPct}%`
-                                : "Direct",
-                            sub: school.admissions?.oversubscriptionRatio
-                              ? `${school.admissions.oversubscriptionRatio}× oversub`
-                              : school.admissionsPolicy.startsWith("Selective")
-                                ? "Selective"
-                                : "Non-selective",
-                            tone: "",
-                          },
-                          {
-                            label: "Attendance",
-                            val:
-                              school.attendance?.overallAttendancePct != null
-                                ? `${school.attendance.overallAttendancePct}%`
-                                : "—",
-                            sub: ofstedShort,
-                            tone: "",
+                                ? `${Math.round(school.admissions.firstPrefOfferPct)}%`
+                                : school.sector === "independent"
+                                  ? "Direct"
+                                  : "—",
+                            sub: getPlainOfferNote(
+                              school.admissions?.firstPrefOfferPct ?? null,
+                              school.sector,
+                              isSelective
+                            ),
+                            tone:
+                              school.admissions?.firstPrefOfferPct != null &&
+                              school.admissions.firstPrefOfferPct >= 75
+                                ? "good"
+                                : "",
                           },
                         ]
                       : persona === "student"
@@ -970,43 +1012,46 @@ export function ExplorerClient({
                                   ? "6th Form"
                                   : "No 6th",
                               sub:
-                                school.ks5?.alevelAps != null
-                                  ? `APS ${school.ks5.alevelAps}`
-                                  : school.hasSixthForm
-                                    ? "16–18 provision"
-                                    : "11–16 only",
+                                school.hasSixthForm
+                                  ? school.destinations?.hePct != null
+                                    ? `${school.destinations.hePct}% go to Uni`
+                                    : "Sixth Form (16–18)"
+                                  : "Ages 11–16 only",
                               tone:
                                 school.ks5?.alevelAps != null && school.ks5.alevelAps >= 40
                                   ? "good"
                                   : "",
                             },
                             {
-                              label: "GCSE Attain. 8",
+                              label: "GCSE Results",
                               val:
-                                school.ks4?.attainment8 != null
-                                  ? `${school.ks4.attainment8.toFixed(1)}${school.ks4.igcseCaveat ? "*" : ""}`
-                                  : "IGCSE*",
-                              sub:
-                                school.ks4?.engMaths5Plus != null
-                                  ? `${school.ks4.engMaths5Plus}% Eng & Maths 5+`
-                                  : fairDeltaStr,
-                              tone: "",
-                            },
-                            {
-                              label: "Destinations",
-                              val:
-                                school.destinations?.hePct != null
-                                  ? `${school.destinations.hePct}% HE`
-                                  : school.destinations?.ks4SustainedPct != null
-                                    ? `${school.destinations.ks4SustainedPct}% KS4`
+                                school.ks4?.attainment8 != null && !school.ks4.igcseCaveat
+                                  ? school.ks4.attainment8.toFixed(1)
+                                  : school.ks4?.igcseCaveat
+                                    ? "IGCSE"
                                     : "—",
                               sub:
-                                school.destinations?.russellGroupPct != null
-                                  ? `${school.destinations.russellGroupPct}% Russell Grp`
-                                  : ofstedShort,
+                                school.ks4?.engMaths5Plus != null && !school.ks4.igcseCaveat
+                                  ? `${Math.round(school.ks4.engMaths5Plus)}% pass Eng & Maths`
+                                  : plainGcseSub,
+                              tone: fairDelta != null && fairDelta >= 2 ? "good" : "",
+                            },
+                            {
+                              label: "Happy & Safe",
+                              val:
+                                hasSurvey && pv?.happySafePct != null
+                                  ? `${Math.round(pv.happySafePct)}%`
+                                  : school.destinations?.russellGroupPct != null
+                                    ? `${school.destinations.russellGroupPct}%`
+                                    : ofstedShort,
+                              sub:
+                                hasSurvey && pv
+                                  ? `${pv.responses.toLocaleString()} parent reviews`
+                                  : school.destinations?.russellGroupPct != null
+                                    ? "Russell Group Uni"
+                                    : "Official inspection",
                               tone:
-                                school.destinations?.hePct != null &&
-                                school.destinations.hePct >= 80
+                                hasSurvey && pv?.happySafePct != null && pv.happySafePct >= 85
                                   ? "good"
                                   : "",
                             },
@@ -1019,7 +1064,7 @@ export function ExplorerClient({
                                   ? `${school.workforce.pupilTeacherRatio} : 1`
                                   : "—",
                               sub: school.workforce
-                                ? `Eng: ${ENGLAND_BENCHMARKS.pupilTeacherRatio} : 1`
+                                ? `Eng avg ${ENGLAND_BENCHMARKS.pupilTeacherRatio} : 1`
                                 : "State census only",
                               tone:
                                 school.workforce?.pupilTeacherRatio != null &&
@@ -1034,8 +1079,8 @@ export function ExplorerClient({
                                   ? `£${(school.workforce.meanTeacherSalary / 1000).toFixed(1)}k`
                                   : "Indep.",
                               sub:
-                                school.finance?.supplySpendPerPupil != null
-                                  ? `Supply £${school.finance.supplySpendPerPupil}/pupil`
+                                school.workforce?.avgSickDays != null
+                                  ? `${school.workforce.avgSickDays} sick days/yr`
                                   : (school.workforce?.regionalPayBand ?? "Independent scale"),
                               tone:
                                 school.finance?.supplySpendPerPupil != null &&
@@ -1044,20 +1089,26 @@ export function ExplorerClient({
                                   : "",
                             },
                             {
-                              label: "Suspensions",
+                              label: "Behaviour Climate",
                               val:
-                                school.attendance?.suspensionRate != null
-                                  ? `${school.attendance.suspensionRate}%`
-                                  : "—",
+                                hasSurvey && pv?.behaviourGoodPct != null
+                                  ? `${Math.round(pv.behaviourGoodPct)}%`
+                                  : school.attendance?.suspensionRate != null
+                                    ? `${school.attendance.suspensionRate}%`
+                                    : "—",
                               sub:
-                                school.workforce != null
-                                  ? `${school.workforce.liveVacanciesCount} live vacancies`
-                                  : ofstedShort,
+                                hasSurvey && pv?.behaviourGoodPct != null
+                                  ? "say well behaved"
+                                  : school.workforce != null
+                                    ? `${school.workforce.liveVacanciesCount} live vacancies`
+                                    : ofstedShort,
                               tone:
-                                school.attendance?.suspensionRate != null &&
-                                school.attendance.suspensionRate > 20
-                                  ? "warn"
-                                  : "",
+                                hasSurvey && pv?.behaviourGoodPct != null && pv.behaviourGoodPct >= 85
+                                  ? "good"
+                                  : school.attendance?.suspensionRate != null &&
+                                      school.attendance.suspensionRate > 20
+                                    ? "warn"
+                                    : "",
                             },
                           ];
 
@@ -1087,28 +1138,17 @@ export function ExplorerClient({
                             </div>
                             <div className="scan-meta-line">
                               <span>
-                                {school.schoolType} · {school.gender} · {school.laName}
+                                {school.laName} · {plainType} · {school.gender} · Ages{" "}
+                                {school.ageLow}–{school.ageHigh}
                                 {school.distanceMiles !== null
-                                  ? ` · ${school.distanceMiles} mi`
-                                  : ""}{" "}
-                                · <span className="mono">URN {school.urn}</span>
+                                  ? ` · ${school.distanceMiles} mi away`
+                                  : ""}
                               </span>
-                              {school.trustUid && school.trustName && (
-                                <>
-                                  {" · "}
-                                  <Link
-                                    href={`/trust/${school.trustUid}`}
-                                    className="scan-trust-link"
-                                  >
-                                    {school.trustName}
-                                  </Link>
-                                </>
-                              )}
                             </div>
                           </div>
                         </div>
 
-                        {/* 3 Clean Typographic KPIs */}
+                        {/* 3 Plain-English KPIs */}
                         <div className="scan-kpis">
                           {kpis.map((k) => (
                             <div key={k.label} className="scan-kpi">
@@ -1119,14 +1159,14 @@ export function ExplorerClient({
                           ))}
                         </div>
 
-                        {/* #4 Tiered Score Pill + Minimal Actions */}
+                        {/* Tiered Score Pill + Minimal Actions */}
                         <div className="scan-actions">
                           <button
                             type="button"
                             className={`score-pill score-pill-${tier}`}
                             onClick={() => setAuditUrn(isAuditOpen ? null : school.urn)}
                             aria-expanded={isAuditOpen}
-                            title="Click to inspect pillar score breakdown"
+                            title="Click to see how this score is calculated"
                           >
                             <span className={`score-pill-dot score-pill-dot-${tier}`} />
                             <span className="mono">
@@ -1201,16 +1241,24 @@ export function ExplorerClient({
                         </div>
                       </div>
 
-                      {/* #4 INLINE CLICK-TO-PEEK PILLAR BREAKDOWN */}
+                      {/* INLINE CLICK-TO-PEEK SCORE BREAKDOWN + URN / TRUST DETAIL */}
                       {isAuditOpen && (
                         <div className="scan-breakdown">
                           <div className="scan-breakdown-head">
                             <span>
-                              <strong>Pillar Breakdown</strong> ({calc.coveragePct}% active weight
-                              covered ·{" "}
-                              {calc.isRanked
-                                ? `${calc.score?.toFixed(1)} / 100 composite`
-                                : "Below 60% completeness gate — unranked"}
+                              <strong>Score Breakdown</strong> ({calc.coveragePct}% data covered ·{" "}
+                              <span className="mono">URN {school.urn}</span>
+                              {school.trustUid && school.trustName ? (
+                                <>
+                                  {" · "}
+                                  <Link
+                                    href={`/trust/${school.trustUid}`}
+                                    className="scan-trust-link"
+                                  >
+                                    {school.trustName}
+                                  </Link>
+                                </>
+                              ) : null}
                               )
                             </span>
                             <Link

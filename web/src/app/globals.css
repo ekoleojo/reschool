@@ -2786,15 +2786,368 @@ select {
   align-self: flex-start;
 }
 
+/* ==========================================================================
+   MOBILE-FIRST NAVIGATION, BOTTOM TAB BAR & SIMPLIFIED EXPLORER ERGONOMICS
+   ========================================================================== */
+.mobile-header-actions,
+.mobile-menu-drawer,
+.mobile-bottom-nav,
+.command-filters-mobile-selects {
+  display: none;
+}
+
+.command-filters-advanced {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-hairline);
+}
+
+.quick-chips-clear {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 @media (max-width: 760px) {
   .culture-bars-grid,
   .culture-themes-grid {
     grid-template-columns: 1fr;
   }
+
+  /* 1-Row 56px Mobile Header — zero multi-row wrapping */
+  .header-inner-slim {
+    flex-wrap: nowrap;
+    min-height: 56px;
+    padding: 6px 0;
+    justify-content: space-between;
+  }
+
+  .site-header .nav-links,
+  .site-header .header-actions {
+    display: none;
+  }
+
+  .mobile-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .mobile-persona-pill {
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid #c5e3d6;
+    background: #eaf5f0;
+    color: #115840;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.1;
+  }
+
+  .mobile-menu-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border-strong);
+    background: #ffffff;
+    color: var(--ink-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  /* Slide-down Mobile Menu Drawer */
+  .mobile-menu-drawer {
+    display: block;
+    background: #ffffff;
+    border-top: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--border-strong);
+    box-shadow: 0 12px 24px rgba(15, 36, 56, 0.08);
+  }
+
+  .mobile-menu-inner {
+    padding: 12px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .mobile-menu-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .mobile-menu-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+  }
+
+  .mobile-menu-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .mobile-menu-tile {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f4f8f6;
+    border: 1px solid #dfece6;
+    color: var(--ink-primary);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .mobile-menu-auth {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  /* Fixed Mobile Bottom Tab Bar */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid var(--border-strong);
+    padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -4px 18px rgba(15, 36, 56, 0.07);
+  }
+
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 2px;
+    color: var(--ink-muted);
+    text-decoration: none;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 44px;
+  }
+
+  .mobile-tab.active {
+    color: #157355;
+    font-weight: 700;
+  }
+
+  .mobile-tab-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-tab-badge {
+    position: absolute;
+    top: -6px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--brand-navy);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-tab-badge-green {
+    background: #157355;
+  }
+
+  /* Clearance above fixed bottom nav for footer & compare tray */
+  .site-footer {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .compare-tray {
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Compact Hero & Search Card so School #1 sits above the fold with zero text clipping */
+  .hero-banner {
+    height: auto;
+    min-height: 162px;
+    border-radius: 16px;
+  }
+
+  .hero-banner-content {
+    position: relative;
+    padding: 18px 16px 34px;
+  }
+
+  .hero-banner-eyebrow {
+    font-size: 10.5px;
+    margin-bottom: 6px;
+  }
+
+  .hero-banner-title {
+    font-size: 21px;
+    line-height: 1.18;
+  }
+
+  .hero-banner-sub {
+    font-size: 12.5px;
+    line-height: 1.4;
+    margin-top: 6px;
+  }
+
+  .command-card {
+    margin: -18px 2px 0;
+    padding: 12px;
+    border-radius: 16px;
+  }
+
+  .command-main-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .command-search-box {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .command-desktop-only {
+    display: none;
+  }
+
+  .command-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  .command-filter-btn {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+
+  .command-filters-mobile-selects {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .mobile-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
+  /* Single-row horizontal swipeable filter chips on mobile */
+  .quick-chips-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    gap: 6px;
+  }
+
+  .quick-chips-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .quick-chip {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .results-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .results-bar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .sort-select {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Clean 3-Tile Plain-English Mobile School Cards */
+  .scan-row {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .scan-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+  }
+
+  .scan-kpi {
+    background: #f5f9f7;
+    border: 1px solid #e2ede7;
+    border-radius: 10px;
+    padding: 8px 8px;
+    min-width: 0;
+  }
+
+  .scan-kpi-label {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .scan-kpi-val {
+    font-size: 14.5px;
+    margin-top: 2px;
+  }
+
+  .scan-kpi-sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .scan-actions {
+    width: 100%;
+    gap: 8px;
+  }
 }
 
 @media print {
   .site-header,
+  .mobile-bottom-nav,
   .compare-tray,
   .no-print {
     display: none !important;

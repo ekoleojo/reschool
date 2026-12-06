@@ -26,11 +26,11 @@ export default function HomePage() {
           <div className="editorial-eyebrow editorial-eyebrow-success">
             Parents, Carers &amp; Students
           </div>
-          <h2 className="editorial-card-title">Look beyond crude league tables</h2>
+          <h2 className="editorial-card-title">Look beyond raw exam league tables</h2>
           <p className="editorial-card-copy">
-            Benchmark local secondaries on Fair Comparison (Similar Peers), disadvantaged &amp; SEND
-            outcomes, realistic chances of getting in, and GCSE/A-Level destinations—unified by
-            official 6-digit URN.
+            See how local secondaries perform against similar schools, read verified Ofsted Parent
+            View ratings, check realistic chances of getting in, and compare GCSE &amp; Sixth Form
+            results side by side.
           </p>
         </div>
 
@@ -40,9 +40,9 @@ export default function HomePage() {
           </div>
           <h2 className="editorial-card-title">Due diligence before you apply</h2>
           <p className="editorial-card-copy">
-            Schools where staff thrive are schools where pupils thrive. Inspect pupil-to-teacher
-            ratios, mean pay, supply-agency spend, behaviour climate, and Multi-Academy Trust trends
-            before accepting an interview.
+            Schools where staff thrive are schools where pupils thrive. Switch to Teacher view to
+            inspect pupil-to-teacher ratios, mean pay, staff sickness, behaviour climate, and
+            Multi-Academy Trust trends.
           </p>
         </div>
       </section>
@@ -50,13 +50,15 @@ export default function HomePage() {
       {/* COMPACT METHODOLOGY & IMPARTIALITY BAR */}
       <section className="panel editorial-trust-bar" aria-label="Official UK data methodology">
         <div className="editorial-trust-text">
-          <strong>100% Official &amp; Strictly Impartial:</strong> Powered by Open Government Licence
-          v3.0 records from GIAS, Ofsted, EES, and FBIT—with automatic predecessor URN continuity
-          across academy conversions. Schools cannot pay to edit or boost rankings.
+          <strong>100% Official &amp; Strictly Impartial:</strong> Built from{" "}
+          {coverageStats.datasetsCount} official UK Government &amp; Ofsted datasets covering all{" "}
+          {coverageStats.totalSchools.toLocaleString()} England secondary schools and{" "}
+          {coverageStats.totalTrusts.toLocaleString()} school trusts. Schools cannot pay to edit or
+          boost their rankings.
         </div>
         <div className="card-actions">
           <Link href="/methodology" className="btn btn-soft btn-sm">
-            Methodology &amp; Audit Log →
+            How Scores Work →
           </Link>
           <Link href="/about" className="btn btn-sm">
             About ReSchool
