@@ -9,8 +9,19 @@ const PRIVATE_PREFIXES = [
   "/shortlist",
 ];
 
-function isPrivatePath(pathname: string): boolean {
-  return PRIVATE_PREFIXES.some(
+const PUBLIC_DATA_PATHS = [
+  "/api/schools",
+  "/api/top10",
+  "/api/trusts",
+  "/api/compare",
+  "/api/health",
+  "/sitemap.xml",
+  "/robots.txt",
+  "/updates/feed.xml",
+];
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
 }
@@ -24,17 +35,29 @@ export function proxy(request: NextRequest) {
     request.headers.get("rsc") === "1" ||
     request.headers.has("next-router-prefetch") ||
     request.headers.has("next-router-segment-prefetch") ||
+    request.headers.has("next-url") ||
     searchParams.has("_rsc");
 
   // Never edge-cache private/auth routes, non-GET requests, or Next.js RSC payloads
-  // (Prevents Cloudflare Free plan from serving raw RSC payloads to direct HTML visits)
-  if (!isReadMethod || isPrivatePath(pathname) || isRscOrPrefetch) {
+  if (!isReadMethod || matchesPrefix(pathname, PRIVATE_PREFIXES) || isRscOrPrefetch) {
     response.headers.set("CDN-Cache-Control", "no-store");
     response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
     return response;
   }
 
-  // Public read-only HTML pages, XML feeds, sitemaps, and public school/trust APIs
+  // Public JSON APIs, XML sitemap/RSS feed, and robots.txt
+  const isPublicDataEndpoint = matchesPrefix(pathname, PUBLIC_DATA_PATHS);
+  const accept = (request.headers.get("accept") || "").toLowerCase();
+  const isHtmlDocumentRequest = accept.includes("text/html");
+
+  // For HTML pages, ONLY cache genuine HTML document requests (browsers & search crawlers)
+  // so Next.js App Router internal RSC/307 fetches (Accept: */* or text/x-component) never poison HTML cache
+  if (!isPublicDataEndpoint && !isHtmlDocumentRequest) {
+    response.headers.set("CDN-Cache-Control", "no-store");
+    response.headers.set("Cloudflare-CDN-Cache-Control", "no-store");
+    return response;
+  }
+
   // 1h edge cache + 24h stale-while-revalidate for ~30ms UK TTFB & zero Cloud Run cold starts
   const edgeCacheHeader = "public, max-age=3600, stale-while-revalidate=86400";
   response.headers.set("CDN-Cache-Control", edgeCacheHeader);

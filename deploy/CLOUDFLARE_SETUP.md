@@ -45,7 +45,7 @@ By default, Cloudflare only caches static assets (`.js`, `.css`, `.png`), not HT
 ## Step 4 — Verify Edge Caching Works
 Run twice from any terminal:
 ```bash
-curl -sI https://reschool.uk/ | grep -iE "server|cf-cache-status|cdn-cache-control"
+curl -sI -H "Accept: text/html" https://reschool.uk/ | grep -iE "server|cf-cache-status|cdn-cache-control"
 ```
 Expected result:
 - 1st hit: `server: cloudflare`, `cf-cache-status: MISS`
