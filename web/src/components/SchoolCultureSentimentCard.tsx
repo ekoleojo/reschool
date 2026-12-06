@@ -124,9 +124,11 @@ export function SchoolCultureSentimentCard({ school }: { school: SchoolSummary }
                 ))}
               </div>
               <div className="culture-bars-caption">
-                Vertical tick marks the England secondary average · Source:{" "}
-                <strong>Ofsted Parent View</strong> ({analysis.confidence.responses} verified
-                parent responses).
+                Vertical tick marks the England secondary average (3,359 surveyed schools) · Source:{" "}
+                <strong>
+                  Ofsted Parent View{analysis.snapshotLabel ? ` (${analysis.snapshotLabel})` : ""}
+                </strong>{" "}
+                · {analysis.confidence.responses.toLocaleString()} verified parent responses.
               </div>
             </div>
           ) : (

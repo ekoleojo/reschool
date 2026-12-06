@@ -124,11 +124,16 @@ export interface SchoolSummary {
     idaciScore: number | null;
   } | null;
   parentView: {
+    snapshotDate: string;
     responses: number;
     recommendPct: number | null;
     happySafePct: number | null;
     bullyingHandledPct: number | null;
     sendSupportPct: number | null;
+    behaviourGoodPct: number | null;
+    communicationPct: number | null;
+    concernsHandledPct: number | null;
+    learningSupportPct: number | null;
   } | null;
   workforce: {
     pupilTeacherRatio: number | null;

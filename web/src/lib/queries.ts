@@ -106,11 +106,16 @@ export interface RawJoinedRow {
   ehcp_pct: number | null;
   idaci_score: number | null;
   // Parent View
+  pv_snapshot_date: string | null;
   pv_responses: number | null;
   recommend_pct: number | null;
   happy_safe_pct: number | null;
   bullying_handled_pct: number | null;
   send_support_pct: number | null;
+  behaviour_good_pct: number | null;
+  communication_pct: number | null;
+  concerns_handled_pct: number | null;
+  learning_support_pct: number | null;
   // Workforce
   pupil_teacher_ratio: number | null;
   mean_teacher_salary: number | null;
@@ -173,8 +178,9 @@ export const BASE_SELECT = `
 
     dem.fsm6_pct, dem.eal_pct, dem.sen_support_pct, dem.ehcp_pct, dem.idaci_score,
 
-    pv.responses AS pv_responses, pv.recommend_pct, pv.happy_safe_pct,
-    pv.bullying_handled_pct, pv.send_support_pct,
+    pv.snapshot_date AS pv_snapshot_date, pv.responses AS pv_responses,
+    pv.recommend_pct, pv.happy_safe_pct, pv.bullying_handled_pct, pv.send_support_pct,
+    pv.behaviour_good_pct, pv.communication_pct, pv.concerns_handled_pct, pv.learning_support_pct,
 
     wf.pupil_teacher_ratio, wf.mean_teacher_salary, wf.regional_pay_band,
     wf.qts_pct, wf.avg_sick_days, wf.turnover_pct, wf.live_vacancies_count,
@@ -366,11 +372,16 @@ export function mapRowToSummary(row: RawJoinedRow, distanceMiles: number | null 
     parentView:
       row.pv_responses !== null
         ? {
+            snapshotDate: row.pv_snapshot_date ?? "",
             responses: row.pv_responses,
             recommendPct: row.recommend_pct,
             happySafePct: row.happy_safe_pct,
             bullyingHandledPct: row.bullying_handled_pct,
             sendSupportPct: row.send_support_pct,
+            behaviourGoodPct: row.behaviour_good_pct,
+            communicationPct: row.communication_pct,
+            concernsHandledPct: row.concerns_handled_pct,
+            learningSupportPct: row.learning_support_pct,
           }
         : null,
     workforce:
@@ -432,6 +443,9 @@ export interface SearchParams {
   region?: string;
   excludeSelective?: boolean;
   sixthFormOnly?: boolean;
+  topFairOnly?: boolean;
+  strongSentimentOnly?: boolean;
+  sort?: "score" | "sentiment";
   limit?: number;
   offset?: number;
 }
@@ -661,8 +675,9 @@ export function searchSchools(params: SearchParams = {}): {
     Boolean(params.limit && params.limit > 0);
 
   const reqLimit = params.limit && params.limit > 0 ? params.limit : 0;
+  const sortMode = params.sort === "sentiment" ? "sentiment" : "score";
   const facetKey = isCacheableFacet
-    ? `${reqLimit}|${params.sector || "all"}|${params.region || "all"}|${params.excludeSelective ? 1 : 0}|${params.sixthFormOnly ? 1 : 0}`
+    ? `${reqLimit}|${params.sector || "all"}|${params.region || "all"}|${params.excludeSelective ? 1 : 0}|${params.sixthFormOnly ? 1 : 0}|${params.topFairOnly ? 1 : 0}|${params.strongSentimentOnly ? 1 : 0}|${sortMode}`
     : "";
   if (isCacheableFacet && cachedFacetSearch.has(facetKey)) {
     const hit = cachedFacetSearch.get(facetKey)!;
@@ -686,6 +701,14 @@ export function searchSchools(params: SearchParams = {}): {
   }
   if (params.sixthFormOnly) {
     whereClauses.push("s.has_sixth_form = 1");
+  }
+  if (params.topFairOnly) {
+    whereClauses.push("sc.contextual_delta_a8 >= 5");
+  }
+
+  const needsParentViewJoin = Boolean(params.strongSentimentOnly || sortMode === "sentiment");
+  if (params.strongSentimentOnly) {
+    whereClauses.push("pv.responses >= 20 AND pv.recommend_pct >= 85");
   }
 
   // Check if postcode resolves to UK postcode coordinates for radius search
@@ -720,14 +743,28 @@ export function searchSchools(params: SearchParams = {}): {
     }
   }
 
+  const parentViewJoinSql = needsParentViewJoin
+    ? `LEFT JOIN parent_view pv ON pv.urn = s.urn
+         AND pv.snapshot_date = (SELECT MAX(snapshot_date) FROM parent_view WHERE urn = s.urn)`
+    : "";
+
+  const orderBySql =
+    sortMode === "sentiment"
+      ? `CASE WHEN pv.responses >= 10 AND pv.recommend_pct IS NOT NULL THEN pv.recommend_pct ELSE -1 END DESC,
+         COALESCE(pv.responses, 0) DESC,
+         COALESCE(sc.p1_academic, 0) DESC,
+         s.name ASC`
+      : `COALESCE(sc.p1_academic, 0) DESC, s.name ASC`;
+
   // Phase 1: Ultra-fast lightweight URN + coordinate scan (skips 10-table join for non-returned rows!)
   const candidateRows = db
     .prepare(
       `SELECT s.urn, s.lat, s.lng
        FROM schools s
        LEFT JOIN school_scores sc ON sc.urn = s.urn
+       ${parentViewJoinSql}
        WHERE ${whereClauses.join(" AND ")}
-       ORDER BY COALESCE(sc.p1_academic, 0) DESC, s.name ASC`
+       ORDER BY ${orderBySql}`
     )
     .all(...bindValues) as Array<{ urn: string; lat: number | null; lng: number | null }>;
 

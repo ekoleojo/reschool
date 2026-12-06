@@ -11,7 +11,7 @@ import {
   RANKING_PRESETS,
 } from "@/lib/scoring";
 import type { CoverageStats, RegionCount } from "@/lib/queries";
-import { getCompactCultureLine } from "@/lib/sentiment";
+import { getCompactCultureLine, isStrongParentSentiment } from "@/lib/sentiment";
 import type { PresetKey, SchoolSummary, WeightConfig } from "@/lib/types";
 import { useAppContext } from "./CompareContext";
 
@@ -91,6 +91,7 @@ export function ExplorerClient({
     totalMatched: number;
     resolvedPc: string | null;
   } | null>(null);
+  const [failedFetchKey, setFailedFetchKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Unified search & filters
@@ -101,6 +102,7 @@ export function ExplorerClient({
   const [excludeSelective, setExcludeSelective] = useState(false);
   const [sixthFormOnly, setSixthFormOnly] = useState(false);
   const [topFairOnly, setTopFairOnly] = useState(false);
+  const [strongSentimentOnly, setStrongSentimentOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("score");
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
 
@@ -128,7 +130,10 @@ export function ExplorerClient({
       activePreset !== "parent_balanced" ||
       persona !== "parent" ||
       sortBy !== "score" ||
-      topFairOnly);
+      topFairOnly ||
+      strongSentimentOnly);
+
+  const serverSortMode = sortBy === "sentiment" ? "sentiment" : "score";
 
   const needsServerFetch =
     detectedPostcode !== "" ||
@@ -138,9 +143,12 @@ export function ExplorerClient({
         sector !== "all" ||
         region !== "all" ||
         excludeSelective ||
-        sixthFormOnly));
+        sixthFormOnly ||
+        topFairOnly ||
+        strongSentimentOnly ||
+        serverSortMode === "sentiment"));
 
-  const fetchKey = `${detectedPostcode.toUpperCase()}|${radius}|${isLargeDb ? textQuery.toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}|${needsExpandedPool ? "250" : "base"}|${submitTick}`;
+  const fetchKey = `${detectedPostcode.toUpperCase()}|${radius}|${isLargeDb ? textQuery.toLowerCase() : ""}|${isLargeDb ? sector : ""}|${isLargeDb ? region : ""}|${isLargeDb ? excludeSelective : ""}|${isLargeDb ? sixthFormOnly : ""}|${isLargeDb ? topFairOnly : ""}|${isLargeDb ? strongSentimentOnly : ""}|${isLargeDb ? serverSortMode : ""}|${needsExpandedPool ? "250" : "base"}|${submitTick}`;
 
   // Server-side R-Tree spatial lookup + full FTS5 search / 250-pool expansion on demand
   useEffect(() => {
@@ -148,6 +156,7 @@ export function ExplorerClient({
     if (serverResult?.key === fetchKey) return;
 
     const controller = new AbortController();
+    let active = true;
     // Only debounce free-text / postcode typing; fire immediately (0ms) on button, chip, or dropdown clicks
     const isTypingQuery = (textQuery !== "" || detectedPostcode !== "") && submitTick === 0;
     const delayMs = isTypingQuery ? 120 : 0;
@@ -166,17 +175,22 @@ export function ExplorerClient({
           if (region !== "all") sp.set("region", region);
           if (excludeSelective) sp.set("excludeSelective", "true");
           if (sixthFormOnly) sp.set("sixthFormOnly", "true");
+          if (topFairOnly) sp.set("topFairOnly", "true");
+          if (strongSentimentOnly) sp.set("strongSentimentOnly", "true");
+          if (serverSortMode === "sentiment") sp.set("sort", "sentiment");
         }
         sp.set("limit", "250");
         const res = await fetch(`/api/schools?${sp.toString()}`, {
           signal: controller.signal,
         });
+        if (!active || controller.signal.aborted) return;
         if (res.ok) {
           const data = await res.json();
-          if (controller.signal.aborted) return;
+          if (!active || controller.signal.aborted) return;
           if (needsExpandedPool) {
             setPoolLatched(true);
           }
+          setFailedFetchKey(null);
           setServerResult({
             key: fetchKey,
             schools: data.schools ?? [],
@@ -184,15 +198,17 @@ export function ExplorerClient({
             resolvedPc: data.resolvedPostcode ? data.resolvedPostcode.postcode : null,
           });
           setLoading(false);
-        }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          console.error("School search fetch failed:", err);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
+        } else {
+          setFailedFetchKey(fetchKey);
           setLoading(false);
         }
+      } catch (err) {
+        if (!active || controller.signal.aborted) return;
+        if ((err as Error).name !== "AbortError") {
+          console.error("School search fetch failed:", err);
+          setFailedFetchKey(fetchKey);
+        }
+        setLoading(false);
       }
     };
 
@@ -202,14 +218,15 @@ export function ExplorerClient({
     }
 
     return () => {
+      active = false;
       if (timer) clearTimeout(timer);
       controller.abort();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     needsServerFetch,
     needsExpandedPool,
     fetchKey,
-    serverResult?.key,
     detectedPostcode,
     radius,
     isLargeDb,
@@ -218,11 +235,15 @@ export function ExplorerClient({
     region,
     excludeSelective,
     sixthFormOnly,
+    topFairOnly,
+    strongSentimentOnly,
+    serverSortMode,
     submitTick,
   ]);
 
-  const isPendingFetch = needsServerFetch && serverResult?.key !== fetchKey;
-  const isUpdating = loading || isPendingFetch;
+  const isPendingFetch =
+    needsServerFetch && serverResult?.key !== fetchKey && failedFetchKey !== fetchKey;
+  const isUpdating = needsServerFetch && (loading || isPendingFetch);
 
   const activeSchools = needsServerFetch
     ? serverResult?.key === fetchKey
@@ -247,6 +268,7 @@ export function ExplorerClient({
       if (excludeSelective && school.admissionsPolicy.startsWith("Selective")) return false;
       if (sixthFormOnly && !school.hasSixthForm) return false;
       if (topFairOnly && (school.scores.contextualDeltaA8 ?? -99) < 5) return false;
+      if (strongSentimentOnly && !isStrongParentSentiment(school)) return false;
       if (q) {
         const haystack =
           `${school.name} ${school.urn} ${school.laName} ${school.town ?? ""} ${school.postcode} ${school.trustName ?? ""}`.toLowerCase();
@@ -319,6 +341,7 @@ export function ExplorerClient({
     excludeSelective,
     sixthFormOnly,
     topFairOnly,
+    strongSentimentOnly,
     weights,
     sortBy,
     resolvedPc,
@@ -336,7 +359,8 @@ export function ExplorerClient({
     (sector !== "all" ? 1 : 0) +
     (excludeSelective ? 1 : 0) +
     (sixthFormOnly ? 1 : 0) +
-    (topFairOnly ? 1 : 0);
+    (topFairOnly ? 1 : 0) +
+    (strongSentimentOnly ? 1 : 0);
 
   const handleSlider = (key: keyof WeightConfig, value: number) => {
     setSliderWeight(key, value);
@@ -349,6 +373,7 @@ export function ExplorerClient({
     setExcludeSelective(false);
     setSixthFormOnly(false);
     setTopFairOnly(false);
+    setStrongSentimentOnly(false);
     setSortBy("score");
     setPage(1);
   };
@@ -626,6 +651,17 @@ export function ExplorerClient({
               }}
             >
               Top Fair Comparison (+5 A8)
+            </button>
+            <button
+              id="chip-sentiment"
+              type="button"
+              className={`quick-chip ${strongSentimentOnly ? "active" : ""}`}
+              onClick={() => {
+                setStrongSentimentOnly((v) => !v);
+                setPage(1);
+              }}
+            >
+              Strong Sentiment (85%+)
             </button>
             {(activeFilterCount > 0 || region !== "all" || searchInput) && (
               <button

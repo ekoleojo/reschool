@@ -194,6 +194,10 @@ CREATE TABLE IF NOT EXISTS parent_view (
     happy_safe_pct          REAL,
     bullying_handled_pct    REAL,
     send_support_pct        REAL,
+    behaviour_good_pct      REAL,
+    communication_pct       REAL,
+    concerns_handled_pct    REAL,
+    learning_support_pct    REAL,
     PRIMARY KEY (urn, snapshot_date)
 );
 

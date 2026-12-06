@@ -3,13 +3,18 @@ import type { Persona, SchoolSummary } from "./types";
 
 /**
  * Official England secondary school culture & survey benchmarks
- * (derived from live Ofsted Parent View, DfE Attendance/Exclusions & Workforce Census).
+ * (derived from live 2023–2026 Ofsted Parent View across 3,359 schools,
+ * plus DfE Attendance/Exclusions & School Workforce Census).
  */
 export const SENTIMENT_BENCHMARKS = {
-  recommendPct: 76.7,
-  happySafePct: 77.1,
-  bullyingHandledPct: 45.5,
-  sendSupportPct: 56.9,
+  recommendPct: 77.8,
+  happySafePct: 81.3,
+  behaviourGoodPct: 75.4,
+  bullyingHandledPct: 48.7,
+  sendSupportPct: 59.8,
+  communicationPct: 76.8,
+  concernsHandledPct: 69.2,
+  learningSupportPct: 78.3,
   overallAttendancePct: ENGLAND_BENCHMARKS.overallAttendancePct,
   suspensionRate: ENGLAND_BENCHMARKS.suspensionRate,
   pupilTeacherRatio: ENGLAND_BENCHMARKS.pupilTeacherRatio,
@@ -44,6 +49,7 @@ export interface SchoolCultureAnalysis {
   hasParentSurvey: boolean;
   hasStaffClimate: boolean;
   hasAnySignal: boolean;
+  snapshotLabel: string | null;
   verdict: {
     tier: SentimentTier;
     label: string;
@@ -66,6 +72,30 @@ export interface SchoolCultureAnalysis {
     inspectionUrl: string;
     googleReviewsUrl: string;
   };
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sept",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+export function formatSnapshotDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const m = raw.match(/^(\d{4})-(\d{2})/);
+  if (!m) return raw;
+  const year = m[1];
+  const monthIdx = Math.max(0, Math.min(11, Number(m[2]) - 1));
+  return `${MONTHS[monthIdx]} ${year}`;
 }
 
 function makeBar(
@@ -151,6 +181,7 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
   const pv = school.parentView;
   const responses = pv?.responses ?? 0;
   const hasParentSurvey = Boolean(pv && responses >= 10 && pv.recommendPct != null);
+  const snapshotLabel = hasParentSurvey ? formatSnapshotDate(pv?.snapshotDate) : null;
 
   // Confidence tier based on verified Ofsted Parent View response count
   let confidence: SchoolCultureAnalysis["confidence"];
@@ -167,27 +198,27 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
   } else if (responses >= 50) {
     confidence = {
       tier: "high",
-      label: `High confidence · ${responses.toLocaleString()} responses`,
-      shortLabel: `${responses.toLocaleString()} resp.`,
+      label: `High confidence · ${responses.toLocaleString()} resp.${snapshotLabel ? ` · ${snapshotLabel}` : ""}`,
+      shortLabel: `${responses.toLocaleString()} resp.${snapshotLabel ? ` (${snapshotLabel})` : ""}`,
       responses,
     };
   } else if (responses >= 20) {
     confidence = {
       tier: "moderate",
-      label: `Moderate confidence · ${responses.toLocaleString()} responses`,
-      shortLabel: `${responses.toLocaleString()} resp.`,
+      label: `Moderate confidence · ${responses.toLocaleString()} resp.${snapshotLabel ? ` · ${snapshotLabel}` : ""}`,
+      shortLabel: `${responses.toLocaleString()} resp.${snapshotLabel ? ` (${snapshotLabel})` : ""}`,
       responses,
     };
   } else {
     confidence = {
       tier: "early",
-      label: `Early signal · ${responses.toLocaleString()} responses`,
-      shortLabel: `${responses.toLocaleString()} resp.`,
+      label: `Early signal · ${responses.toLocaleString()} resp.${snapshotLabel ? ` · ${snapshotLabel}` : ""}`,
+      shortLabel: `${responses.toLocaleString()} resp.${snapshotLabel ? ` (${snapshotLabel})` : ""}`,
       responses,
     };
   }
 
-  // Parent & Pupil Sentiment aspect bars
+  // All 8 Official Parent & Pupil Sentiment aspect bars
   const parentMetrics: CultureBarMetric[] = [];
   if (hasParentSurvey && pv) {
     if (pv.recommendPct != null) {
@@ -214,11 +245,59 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
         )
       );
     }
+    if (pv.behaviourGoodPct != null) {
+      parentMetrics.push(
+        makeBar(
+          "behaviour",
+          "School Ensures Pupils Are Well Behaved",
+          pv.behaviourGoodPct,
+          SENTIMENT_BENCHMARKS.behaviourGoodPct,
+          "%",
+          100
+        )
+      );
+    }
+    if (pv.learningSupportPct != null) {
+      parentMetrics.push(
+        makeBar(
+          "learning",
+          "Learning Support & Academic Expectations",
+          pv.learningSupportPct,
+          SENTIMENT_BENCHMARKS.learningSupportPct,
+          "%",
+          100
+        )
+      );
+    }
+    if (pv.communicationPct != null) {
+      parentMetrics.push(
+        makeBar(
+          "communication",
+          "Communication & Progress Updates",
+          pv.communicationPct,
+          SENTIMENT_BENCHMARKS.communicationPct,
+          "%",
+          100
+        )
+      );
+    }
+    if (pv.concernsHandledPct != null) {
+      parentMetrics.push(
+        makeBar(
+          "concerns",
+          "Concerns Raised Are Dealt With Properly",
+          pv.concernsHandledPct,
+          SENTIMENT_BENCHMARKS.concernsHandledPct,
+          "%",
+          100
+        )
+      );
+    }
     if (pv.bullyingHandledPct != null) {
       parentMetrics.push(
         makeBar(
           "bullying",
-          "Bullying Dealt With Effectively",
+          "Bullying Dealt With Quickly & Effectively",
           pv.bullyingHandledPct,
           SENTIMENT_BENCHMARKS.bullyingHandledPct,
           "%",
@@ -259,14 +338,14 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
       ).toFixed(1)
     );
     const rec = pv?.recommendPct ?? avgScore;
-    if (avgScore >= 74 || (rec >= 86 && avgScore >= 68)) {
+    if (avgScore >= 78 || (rec >= 86 && avgScore >= 73)) {
       verdict = {
         tier: "strong",
         label: "Strong Parent Sentiment",
         shortLabel: "Strong",
         compositePct: avgScore,
       };
-    } else if (avgScore >= 58 || rec >= 72) {
+    } else if (avgScore >= 64 || rec >= 73) {
       verdict = {
         tier: "positive",
         label: "Broadly Positive Sentiment",
@@ -358,7 +437,7 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
   const watchAreas: string[] = [];
 
   if (hasParentSurvey && pv) {
-    if (pv.recommendPct != null && pv.recommendPct >= 85) {
+    if (pv.recommendPct != null && pv.recommendPct >= 86) {
       const diff = (pv.recommendPct - SENTIMENT_BENCHMARKS.recommendPct).toFixed(1);
       strengths.push(
         `${pv.recommendPct}% of parents would recommend (+${diff} pts vs England avg)`
@@ -369,7 +448,18 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
       );
     }
 
-    if (pv.bullyingHandledPct != null && pv.bullyingHandledPct >= 60) {
+    if (pv.behaviourGoodPct != null && pv.behaviourGoodPct >= 85) {
+      const diff = (pv.behaviourGoodPct - SENTIMENT_BENCHMARKS.behaviourGoodPct).toFixed(1);
+      strengths.push(
+        `${pv.behaviourGoodPct}% say pupils are well behaved (+${diff} pts vs England avg)`
+      );
+    } else if (pv.behaviourGoodPct != null && pv.behaviourGoodPct < 62) {
+      watchAreas.push(
+        `Parent rating of pupil behaviour (${pv.behaviourGoodPct}%) lags the ${SENTIMENT_BENCHMARKS.behaviourGoodPct}% England average`
+      );
+    }
+
+    if (pv.bullyingHandledPct != null && pv.bullyingHandledPct >= 62) {
       const diff = (
         pv.bullyingHandledPct - SENTIMENT_BENCHMARKS.bullyingHandledPct
       ).toFixed(1);
@@ -382,7 +472,17 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
       );
     }
 
-    if (pv.sendSupportPct != null && pv.sendSupportPct >= 70) {
+    if (pv.communicationPct != null && pv.communicationPct >= 86) {
+      strengths.push(
+        `Strong parent communication (${pv.communicationPct}% vs ${SENTIMENT_BENCHMARKS.communicationPct}% Eng avg)`
+      );
+    } else if (pv.communicationPct != null && pv.communicationPct < 64) {
+      watchAreas.push(
+        `Parent communication (${pv.communicationPct}%) is below the ${SENTIMENT_BENCHMARKS.communicationPct}% England average`
+      );
+    }
+
+    if (pv.sendSupportPct != null && pv.sendSupportPct >= 72) {
       strengths.push(
         `Strong SEND support satisfaction (${pv.sendSupportPct}% vs ${SENTIMENT_BENCHMARKS.sendSupportPct}% Eng avg)`
       );
@@ -472,6 +572,7 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
     hasParentSurvey,
     hasStaffClimate,
     hasAnySignal: hasParentSurvey || hasStaffClimate || ofstedCultureTags.length > 0,
+    snapshotLabel,
     verdict,
     confidence,
     parentMetrics,
@@ -485,6 +586,12 @@ export function analyzeSchoolCulture(school: SchoolSummary): SchoolCultureAnalys
       googleReviewsUrl: `https://www.google.com/search?q=${googleQuery}`,
     },
   };
+}
+
+export function isStrongParentSentiment(school: SchoolSummary): boolean {
+  const pv = school.parentView;
+  if (!pv || pv.responses < 20 || pv.recommendPct == null) return false;
+  return pv.recommendPct >= 85;
 }
 
 /**
@@ -514,10 +621,13 @@ export function getCompactCultureLine(school: SchoolSummary, persona: Persona): 
     if (school.parentView.recommendPct != null) {
       parts.push(`${school.parentView.recommendPct}% recommend`);
     }
-    if (school.parentView.bullyingHandledPct != null) {
+    if (school.parentView.behaviourGoodPct != null) {
+      parts.push(`${school.parentView.behaviourGoodPct}% good behaviour`);
+    } else if (school.parentView.bullyingHandledPct != null) {
       parts.push(`${school.parentView.bullyingHandledPct}% bullying handled`);
     }
-    return `${parts.join(" · ")} (${school.parentView.responses} Ofsted Parent View responses)`;
+    const snap = analysis.snapshotLabel ? ` · ${analysis.snapshotLabel}` : "";
+    return `${parts.join(" · ")} (${school.parentView.responses} responses${snap})`;
   }
 
   if (analysis.ofstedCultureTags.length > 0) {

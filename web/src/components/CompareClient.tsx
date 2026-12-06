@@ -148,7 +148,7 @@ const ROWS: CompareRow[] = [
     },
     raw: (s) => analyzeSchoolCulture(s).verdict.compositePct,
     higherBetter: true,
-    englandAvg: "64.1 avg",
+    englandAvg: "70.9 avg",
   },
   {
     label: "Parents Would Recommend",
@@ -175,6 +175,66 @@ const ROWS: CompareRow[] = [
       s.parentView && s.parentView.responses >= 10 ? (s.parentView.happySafePct ?? null) : null,
     higherBetter: true,
     englandAvg: `${SENTIMENT_BENCHMARKS.happySafePct}%`,
+  },
+  {
+    label: "Pupils Well Behaved",
+    display: (s) =>
+      s.parentView?.behaviourGoodPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.behaviourGoodPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10
+        ? (s.parentView.behaviourGoodPct ?? null)
+        : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.behaviourGoodPct}%`,
+  },
+  {
+    label: "Learning Support & Expectations",
+    display: (s) =>
+      s.parentView?.learningSupportPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.learningSupportPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10
+        ? (s.parentView.learningSupportPct ?? null)
+        : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.learningSupportPct}%`,
+  },
+  {
+    label: "Communication & Updates",
+    display: (s) =>
+      s.parentView?.communicationPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.communicationPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10
+        ? (s.parentView.communicationPct ?? null)
+        : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.communicationPct}%`,
+  },
+  {
+    label: "Concerns Dealt With Properly",
+    display: (s) =>
+      s.parentView?.concernsHandledPct != null && s.parentView.responses >= 10
+        ? `${s.parentView.concernsHandledPct}%`
+        : s.sector === "independent"
+          ? "ISI Independent"
+          : "Not published",
+    raw: (s) =>
+      s.parentView && s.parentView.responses >= 10
+        ? (s.parentView.concernsHandledPct ?? null)
+        : null,
+    higherBetter: true,
+    englandAvg: `${SENTIMENT_BENCHMARKS.concernsHandledPct}%`,
   },
   {
     label: "Bullying Handled Well",

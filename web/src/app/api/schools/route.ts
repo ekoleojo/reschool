@@ -26,6 +26,9 @@ export async function GET(request: NextRequest) {
   const region = searchParams.get("region") ?? "all";
   const excludeSelective = searchParams.get("excludeSelective") === "true";
   const sixthFormOnly = searchParams.get("sixthFormOnly") === "true";
+  const topFairOnly = searchParams.get("topFairOnly") === "true";
+  const strongSentimentOnly = searchParams.get("strongSentimentOnly") === "true";
+  const sort = searchParams.get("sort") === "sentiment" ? "sentiment" : "score";
   const limitRaw = searchParams.get("limit");
   const offsetRaw = searchParams.get("offset");
   const limit = limitRaw ? Math.min(500, Math.max(1, Number(limitRaw))) : 250;
@@ -39,6 +42,9 @@ export async function GET(request: NextRequest) {
     region,
     excludeSelective,
     sixthFormOnly,
+    topFairOnly,
+    strongSentimentOnly,
+    sort,
     limit,
     offset,
   });
