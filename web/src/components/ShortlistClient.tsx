@@ -18,6 +18,13 @@ const PARENT_CHECKLIST = [
   { key: "curriculum", label: "Checked GCSE subject breadth & 6th Form pathway" },
 ];
 
+const STUDENT_CHECKLIST = [
+  { key: "alevels", label: "Checked A-Level subjects, average grade & entry requirements" },
+  { key: "dest", label: "Reviewed Russell Group / university & apprenticeship destinations" },
+  { key: "visit", label: "Booked Sixth Form open evening / taster day" },
+  { key: "pastoral", label: "Reviewed student wellbeing, attendance & Ofsted report" },
+];
+
 const TEACHER_CHECKLIST = [
   { key: "workforce", label: "Checked PTR, mean salary & supply spend signal" },
   { key: "finance", label: "Reviewed FBIT financial reserves & stability" },
@@ -29,7 +36,12 @@ export function ShortlistClient() {
   const { user, syncStatus, persona, shortlist, updateShortlist, removeShortlist } =
     useAppContext();
 
-  const checklistItems = persona === "teacher" ? TEACHER_CHECKLIST : PARENT_CHECKLIST;
+  const checklistItems =
+    persona === "teacher"
+      ? TEACHER_CHECKLIST
+      : persona === "student"
+        ? STUDENT_CHECKLIST
+        : PARENT_CHECKLIST;
   const compareHref =
     shortlist.length > 0
       ? `/compare?urns=${shortlist
@@ -44,19 +56,23 @@ export function ShortlistClient() {
         <div>
           <h1 className="hero-title">
             {persona === "teacher"
-              ? "Saved Schools & Interview Notes"
-              : "My School Shortlist & Tour Notes"}
+              ? "Mylist · Saved Schools & Interview Notes"
+              : persona === "student"
+                ? "Mylist · Sixth Form & GCSE Shortlist"
+                : "Mylist · Saved Schools & Tour Notes"}
           </h1>
           <p className="hero-lead">
             {persona === "teacher"
               ? "Track target schools, interview dates, workforce/MAT research checklists, and questions for leadership panels."
-              : "Organise your shortlisted secondary schools ahead of the 31 October application deadline with open evening notes and checklists."}
+              : persona === "student"
+                ? "Track your target Sixth Forms and secondary schools, open evenings, A-Level entry requirements, and university destinations."
+                : "Organise your shortlisted secondary schools ahead of the 31 October application deadline with open evening notes and checklists."}
           </p>
         </div>
         <div className="card-actions no-print">
           {shortlist.length >= 2 && (
             <Link href={compareHref} className="btn btn-primary btn-sm">
-              Compare Shortlisted ({Math.min(4, shortlist.length)}) →
+              Compare Mylist ({Math.min(4, shortlist.length)}) →
             </Link>
           )}
           <button type="button" className="btn btn-sm" onClick={() => window.print()}>

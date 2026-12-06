@@ -1,5 +1,5 @@
 export type Sector = "state" | "independent";
-export type Persona = "parent" | "teacher";
+export type Persona = "parent" | "student" | "teacher";
 
 export interface WeightConfig {
   p1: number; // Academic (KS4)

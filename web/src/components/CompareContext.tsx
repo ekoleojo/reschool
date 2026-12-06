@@ -43,6 +43,8 @@ interface AppContextValue {
   applyPreset: (key: Exclude<PresetKey, "custom">) => void;
   setSliderWeight: (key: keyof WeightConfig, value: number) => void;
   compareList: CompareEntry[];
+  compareTrayOpen: boolean;
+  dismissCompareTray: () => void;
   addCompare: (urn: string, name: string) => void;
   toggleCompare: (urn: string, name: string) => void;
   removeCompare: (urn: string) => void;
@@ -116,6 +118,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...RANKING_PRESETS.parent_balanced.weights,
   });
   const [compareList, setCompareList] = useState<CompareEntry[]>(DEFAULT_COMPARE);
+  const [compareTrayOpen, setCompareTrayOpen] = useState(false);
   const [shortlist, setShortlist] = useState<ShortlistEntry[]>(DEFAULT_SHORTLIST);
 
   const remoteHydratedRef = useRef(false);
@@ -131,6 +134,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPersonaState("teacher");
         setActivePreset("teacher_health");
         setWeights({ ...RANKING_PRESETS.teacher_health.weights });
+      });
+    } else if (savedPersona === "student") {
+      queueMicrotask(() => {
+        setPersonaState("student");
+        setActivePreset("academic_6th");
+        setWeights({ ...RANKING_PRESETS.academic_6th.weights });
       });
     }
     const savedCompare = safeGetStorage(COMPARE_KEY);
@@ -251,7 +260,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPersonaState(next);
     safeSetStorage(PERSONA_KEY, next);
     const defaultPreset: Exclude<PresetKey, "custom"> =
-      next === "teacher" ? "teacher_health" : "parent_balanced";
+      next === "teacher"
+        ? "teacher_health"
+        : next === "student"
+          ? "academic_6th"
+          : "parent_balanced";
     setActivePreset(defaultPreset);
     setWeights({ ...RANKING_PRESETS[defaultPreset].weights });
   };
@@ -274,7 +287,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const dismissCompareTray = () => setCompareTrayOpen(false);
+
   const addCompare = (urn: string, name: string) => {
+    setCompareTrayOpen(true);
     updateCompare((prev) => {
       if (prev.some((item) => item.urn === urn) || prev.length >= 4) return prev;
       return [...prev, { urn, name }];
@@ -282,6 +298,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleCompare = (urn: string, name: string) => {
+    setCompareTrayOpen(true);
     updateCompare((prev) => {
       if (prev.some((item) => item.urn === urn)) {
         return prev.filter((item) => item.urn !== urn);
@@ -295,7 +312,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateCompare((prev) => prev.filter((item) => item.urn !== urn));
   };
 
-  const clearCompare = () => updateCompare(() => []);
+  const clearCompare = () => {
+    setCompareTrayOpen(false);
+    updateCompare(() => []);
+  };
   const isCompared = (urn: string) => compareList.some((item) => item.urn === urn);
 
   const persistShortlist = (updater: (prev: ShortlistEntry[]) => ShortlistEntry[]) => {
@@ -357,6 +377,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         applyPreset,
         setSliderWeight,
         compareList,
+        compareTrayOpen,
+        dismissCompareTray,
         addCompare,
         toggleCompare,
         removeCompare,

@@ -444,15 +444,21 @@ export interface CoverageStats {
   datasetsCount: number;
 }
 
+export interface RegionCount {
+  region: string;
+  count: number;
+}
+
 let qCacheVer = "";
 let cachedTotalOpen: number | null = null;
 let cachedCoverageStats: CoverageStats | null = null;
 let cachedRegions: string[] | null = null;
+let cachedRegionCounts: RegionCount[] | null = null;
 let cachedTrusts: TrustSummary[] | null = null;
 let cachedDataFreshness: DataFreshnessItem[] | null = null;
 let cachedSitemapSchools: SitemapSchoolEntry[] | null = null;
 let cachedSiteUpdatesHub: SiteUpdateHubData | null = null;
-const cachedDefaultSearch = new Map<number, { schools: SchoolSummary[]; totalMatched: number }>();
+const cachedFacetSearch = new Map<string, { schools: SchoolSummary[]; totalMatched: number }>();
 
 function ensureQueryCacheFresh(): void {
   const ver = getDbVersion();
@@ -461,11 +467,12 @@ function ensureQueryCacheFresh(): void {
     cachedTotalOpen = null;
     cachedCoverageStats = null;
     cachedRegions = null;
+    cachedRegionCounts = null;
     cachedTrusts = null;
     cachedDataFreshness = null;
     cachedSitemapSchools = null;
     cachedSiteUpdatesHub = null;
-    cachedDefaultSearch.clear();
+    cachedFacetSearch.clear();
   }
 }
 
@@ -511,17 +518,41 @@ export function getCoverageStats(): CoverageStats {
   return cachedCoverageStats;
 }
 
-export function getHomeInitialData(limit = 30): {
+export function getRegionCounts(): RegionCount[] {
+  ensureQueryCacheFresh();
+  if (cachedRegionCounts !== null) return cachedRegionCounts;
+  const db = getDb();
+  cachedRegionCounts = db
+    .prepare(
+      `SELECT region, COUNT(*) AS count
+       FROM schools
+       WHERE status = 'Open' AND region IS NOT NULL AND region != ''
+       GROUP BY region
+       ORDER BY count DESC, region ASC`
+    )
+    .all() as RegionCount[];
+  return cachedRegionCounts;
+}
+
+export function getHomeInitialData(limit = 15): {
   schools: SchoolSummary[];
   totalOpenSchools: number;
   coverageStats: CoverageStats;
   regions: string[];
+  regionCounts: RegionCount[];
 } {
   ensureQueryCacheFresh();
   const coverageStats = getCoverageStats();
   const regions = getRegions();
+  const regionCounts = getRegionCounts();
   const { schools } = searchSchools({ limit });
-  return { schools, totalOpenSchools: coverageStats.totalSchools, coverageStats, regions };
+  return {
+    schools,
+    totalOpenSchools: coverageStats.totalSchools,
+    coverageStats,
+    regions,
+    regionCounts,
+  };
 }
 
 export function searchSchoolAutocomplete(
@@ -623,18 +654,18 @@ export function searchSchools(params: SearchParams = {}): {
   resolvedPostcode: { postcode: string; lat: number; lng: number; laName: string | null } | null;
 } {
   ensureQueryCacheFresh();
-  const isUnfiltered =
+  const isCacheableFacet =
     !params.q &&
     !params.postcode &&
-    (!params.sector || params.sector === "all") &&
-    (!params.region || params.region === "all") &&
-    !params.excludeSelective &&
-    !params.sixthFormOnly &&
-    (!params.offset || params.offset === 0);
+    (!params.offset || params.offset === 0) &&
+    Boolean(params.limit && params.limit > 0);
 
   const reqLimit = params.limit && params.limit > 0 ? params.limit : 0;
-  if (isUnfiltered && reqLimit > 0 && cachedDefaultSearch.has(reqLimit)) {
-    const hit = cachedDefaultSearch.get(reqLimit)!;
+  const facetKey = isCacheableFacet
+    ? `${reqLimit}|${params.sector || "all"}|${params.region || "all"}|${params.excludeSelective ? 1 : 0}|${params.sixthFormOnly ? 1 : 0}`
+    : "";
+  if (isCacheableFacet && cachedFacetSearch.has(facetKey)) {
+    const hit = cachedFacetSearch.get(facetKey)!;
     return { schools: hit.schools, totalMatched: hit.totalMatched, resolvedPostcode: null };
   }
 
@@ -737,8 +768,12 @@ export function searchSchools(params: SearchParams = {}): {
     }
   }
 
-  if (isUnfiltered && reqLimit > 0 && reqLimit <= 250) {
-    cachedDefaultSearch.set(reqLimit, { schools: sliced, totalMatched });
+  if (isCacheableFacet && reqLimit > 0 && reqLimit <= 250) {
+    if (cachedFacetSearch.size >= 48) {
+      const oldestKey = cachedFacetSearch.keys().next().value;
+      if (oldestKey !== undefined) cachedFacetSearch.delete(oldestKey);
+    }
+    cachedFacetSearch.set(facetKey, { schools: sliced, totalMatched });
   }
 
   return { schools: sliced, totalMatched, resolvedPostcode };

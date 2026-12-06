@@ -30,7 +30,9 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
   const activeWeights =
     persona === "teacher"
       ? RANKING_PRESETS.teacher_health.weights
-      : RANKING_PRESETS.parent_balanced.weights;
+      : persona === "student"
+        ? RANKING_PRESETS.academic_6th.weights
+        : RANKING_PRESETS.parent_balanced.weights;
   const calc = computeCompositeScore(school, activeWeights);
 
   const academicSection = <AcademicCard school={school} />;
@@ -50,21 +52,30 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
           { key: "peers", node: peersSection },
           { key: "adm", node: admissionsSection },
         ]
-      : [
-          { key: "acad", node: academicSection },
-          { key: "adm", node: admissionsSection },
-          { key: "insp", node: inspectionSection },
-          { key: "beh", node: behaviourSection },
-          { key: "peers", node: peersSection },
-          { key: "wf", node: workforceSection },
-        ];
+      : persona === "student"
+        ? [
+            { key: "acad", node: academicSection },
+            { key: "insp", node: inspectionSection },
+            { key: "adm", node: admissionsSection },
+            { key: "beh", node: behaviourSection },
+            { key: "peers", node: peersSection },
+            { key: "wf", node: workforceSection },
+          ]
+        : [
+            { key: "acad", node: academicSection },
+            { key: "adm", node: admissionsSection },
+            { key: "insp", node: inspectionSection },
+            { key: "beh", node: behaviourSection },
+            { key: "peers", node: peersSection },
+            { key: "wf", node: workforceSection },
+          ];
 
   return (
     <div className="stack-lg">
       {/* Breadcrumb */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
         <Link href="/" style={{ color: "var(--brand-navy)", fontWeight: 600 }}>
-          ← Back to Explore &amp; Rank
+          ← Back to Explore
         </Link>
         <button
           type="button"
@@ -136,7 +147,7 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
               </div>
               <div className="score-caption">
                 {calc.isRanked
-                  ? `${persona === "teacher" ? "Teacher" : "Parent"} Preset (${calc.coveragePct}% data)`
+                  ? `${persona === "teacher" ? "Teacher" : persona === "student" ? "Student" : "Parent"} Preset (${calc.coveragePct}% data)`
                   : `Partial Profile (${calc.coveragePct}%)`}
               </div>
             </div>
@@ -155,7 +166,7 @@ export function ProfileClient({ school }: { school: SchoolProfile }) {
                   })
                 }
               >
-                {saved ? "★ Saved" : "☆ Save to Shortlist"}
+                {saved ? "★ In Mylist" : "☆ Save to Mylist"}
               </button>
               <button
                 type="button"

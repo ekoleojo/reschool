@@ -13,6 +13,8 @@ export function AppHeader() {
     persona,
     setPersona,
     compareList,
+    compareTrayOpen,
+    dismissCompareTray,
     removeCompare,
     clearCompare,
     shortlist,
@@ -35,14 +37,20 @@ export function AppHeader() {
   return (
     <>
       <header className="site-header">
-        <div className="container header-inner">
+        <div className="container header-inner header-inner-slim">
           <Link href="/" className="brand-link" aria-label="ReSchool home">
             <BrandLogo />
           </Link>
 
           <nav className="nav-links" aria-label="Main navigation">
             <Link href="/" className={`nav-link ${pathname === "/" ? "active" : ""}`}>
-              Explore &amp; Rank
+              Explore
+            </Link>
+            <Link
+              href="/top-10"
+              className={`nav-link ${pathname.startsWith("/top-10") ? "active" : ""}`}
+            >
+              Top 10
             </Link>
             <Link
               href={compareHref}
@@ -54,12 +62,6 @@ export function AppHeader() {
               )}
             </Link>
             <Link
-              href="/top-10"
-              className={`nav-link ${pathname.startsWith("/top-10") ? "active" : ""}`}
-            >
-              Top 10
-            </Link>
-            <Link
               href="/trusts"
               className={`nav-link ${pathname.startsWith("/trust") ? "active" : ""}`}
             >
@@ -69,40 +71,30 @@ export function AppHeader() {
               href="/shortlist"
               className={`nav-link ${pathname.startsWith("/shortlist") ? "active" : ""}`}
             >
-              <span>Shortlist</span>
+              <span>Mylist</span>
               {shortlist.length > 0 && (
-                <span className="nav-badge">{shortlist.length}</span>
+                <span className="nav-badge nav-badge-soft">{shortlist.length}</span>
               )}
-            </Link>
-            <Link
-              href="/methodology"
-              className={`nav-link ${pathname.startsWith("/methodology") ? "active" : ""}`}
-            >
-              Methodology
-            </Link>
-            <Link
-              href="/about"
-              className={`nav-link ${pathname.startsWith("/about") ? "active" : ""}`}
-            >
-              About
-            </Link>
-            <Link
-              href="/contact"
-              className={`nav-link ${pathname.startsWith("/contact") ? "active" : ""}`}
-            >
-              Contact
             </Link>
           </nav>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div className="segmented" role="group" aria-label="Audience mode">
+          <div className="header-actions">
+            <div className="segmented segmented-compact" role="group" aria-label="Audience mode">
               <button
                 id="global-persona-parent"
                 type="button"
                 onClick={() => setPersona("parent")}
                 className={`seg-btn ${persona === "parent" ? "active" : ""}`}
               >
-                Parent Mode
+                Parent
+              </button>
+              <button
+                id="global-persona-student"
+                type="button"
+                onClick={() => setPersona("student")}
+                className={`seg-btn ${persona === "student" ? "active" : ""}`}
+              >
+                Student
               </button>
               <button
                 id="global-persona-teacher"
@@ -110,7 +102,7 @@ export function AppHeader() {
                 onClick={() => setPersona("teacher")}
                 className={`seg-btn ${persona === "teacher" ? "active" : ""}`}
               >
-                Teacher Mode
+                Teacher
               </button>
             </div>
 
@@ -160,8 +152,8 @@ export function AppHeader() {
         </div>
       </header>
 
-      {/* Sticky Compare Tray (hidden when on /compare page or empty) */}
-      {compareList.length > 0 && !pathname.startsWith("/compare") && (
+      {/* Sticky Compare Tray (appears only when user actively adds/edits comparisons) */}
+      {compareTrayOpen && compareList.length > 0 && !pathname.startsWith("/compare") && (
         <aside className="compare-tray" aria-label="Selected schools for comparison">
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 12.5, opacity: 0.85, fontWeight: 600 }}>
@@ -203,6 +195,28 @@ export function AppHeader() {
             >
               Compare Side-by-Side →
             </Link>
+            <button
+              type="button"
+              onClick={dismissCompareTray}
+              aria-label="Hide compare tray"
+              title="Hide bar"
+              style={{
+                background: "rgba(255,255,255,0.14)",
+                border: "none",
+                color: "#ffffff",
+                borderRadius: 999,
+                width: 26,
+                height: 26,
+                fontSize: 15,
+                lineHeight: 1,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              ×
+            </button>
           </div>
         </aside>
       )}
