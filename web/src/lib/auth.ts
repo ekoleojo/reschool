@@ -199,3 +199,40 @@ export function sessionCookieOptions() {
     maxAge: SESSION_MAX_AGE_SEC,
   };
 }
+
+export function getAdminEmails(): string[] {
+  const raw = process.env.ADMIN_EMAILS?.trim() ?? "";
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const allowed = getAdminEmails();
+  if (allowed.length === 0) return false;
+  return allowed.includes(email.trim().toLowerCase());
+}
+
+export function isAuthorizedAdminRequest(
+  request: Request,
+  sessionUser: AuthUser | null
+): boolean {
+  if (sessionUser && isAdminEmail(sessionUser.email)) {
+    return true;
+  }
+
+  const configuredKey = process.env.ADMIN_API_KEY?.trim();
+  const providedKey = request.headers.get("x-admin-key")?.trim();
+  if (configuredKey && configuredKey.length >= 16 && providedKey) {
+    const a = Buffer.from(configuredKey);
+    const b = Buffer.from(providedKey);
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+
+  return false;
+}

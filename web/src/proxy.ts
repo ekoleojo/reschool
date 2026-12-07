@@ -5,6 +5,8 @@ const PRIVATE_PREFIXES = [
   "/api/auth",
   "/api/user",
   "/api/contact",
+  "/api/admin",
+  "/admin",
   "/signin",
   "/shortlist",
 ];

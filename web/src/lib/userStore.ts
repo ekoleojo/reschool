@@ -161,6 +161,9 @@ export async function writeUserShortlist(
   await fs.writeFile(/*turbopackIgnore: true*/ filePath, body, "utf-8");
 }
 
+export type ContactEnquiryStatus = "new" | "replied" | "archived";
+export type ContactEmailDelivery = "sent" | "skipped_no_provider" | "failed";
+
 export interface ContactEnquiryPayload {
   id: string;
   submittedAt: string;
@@ -170,19 +173,74 @@ export interface ContactEnquiryPayload {
   schoolOrUrn: string;
   subject: string;
   message: string;
+  status?: ContactEnquiryStatus;
+  emailDelivery?: ContactEmailDelivery;
+  emailDeliveredTo?: string;
+  emailError?: string;
+  adminNote?: string;
+  updatedAt?: string;
+}
+
+function getLocalContactDir(): string {
+  return path.resolve(process.cwd(), "../data/contact-enquiries");
+}
+
+function normalizeEnquiry(raw: unknown): ContactEnquiryPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const id = typeof obj.id === "string" ? obj.id.trim() : "";
+  const submittedAt = typeof obj.submittedAt === "string" ? obj.submittedAt.trim() : "";
+  const fullName = typeof obj.fullName === "string" ? obj.fullName : "";
+  const email = typeof obj.email === "string" ? obj.email : "";
+  if (!id || !submittedAt || !email) return null;
+
+  const statusRaw = obj.status;
+  const status: ContactEnquiryStatus =
+    statusRaw === "replied" || statusRaw === "archived" ? statusRaw : "new";
+
+  const deliveryRaw = obj.emailDelivery;
+  const emailDelivery: ContactEmailDelivery | undefined =
+    deliveryRaw === "sent" ||
+    deliveryRaw === "skipped_no_provider" ||
+    deliveryRaw === "failed"
+      ? deliveryRaw
+      : undefined;
+
+  return {
+    id,
+    submittedAt,
+    fullName,
+    email,
+    role: typeof obj.role === "string" ? obj.role : "Parent / Carer",
+    schoolOrUrn: typeof obj.schoolOrUrn === "string" ? obj.schoolOrUrn : "",
+    subject: typeof obj.subject === "string" ? obj.subject : "General Question",
+    message: typeof obj.message === "string" ? obj.message : "",
+    status,
+    emailDelivery,
+    emailDeliveredTo:
+      typeof obj.emailDeliveredTo === "string" ? obj.emailDeliveredTo : undefined,
+    emailError: typeof obj.emailError === "string" ? obj.emailError : undefined,
+    adminNote: typeof obj.adminNote === "string" ? obj.adminNote : "",
+    updatedAt: typeof obj.updatedAt === "string" ? obj.updatedAt : undefined,
+  };
 }
 
 export async function saveContactEnquiry(
   payload: ContactEnquiryPayload
 ): Promise<"gcs" | "local"> {
-  const body = JSON.stringify(payload, null, 2);
-  const dateFolder = payload.submittedAt.slice(0, 10);
+  const normalized: ContactEnquiryPayload = {
+    ...payload,
+    status: payload.status ?? "new",
+    adminNote: payload.adminNote ?? "",
+  };
+  const body = JSON.stringify(normalized, null, 2);
+  const dateFolder = normalized.submittedAt.slice(0, 10);
   const bucket = process.env.USER_DATA_GCS_BUCKET?.trim();
 
   if (bucket) {
     const token = await getCloudRunAccessToken();
     const objectName = encodeURIComponent(
-      `contact-enquiries/${dateFolder}/${payload.id}.json`
+      `contact-enquiries/${dateFolder}/${normalized.id}.json`
     );
     const res = await fetch(
       `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${objectName}`,
@@ -201,10 +259,140 @@ export async function saveContactEnquiry(
     return "gcs";
   }
 
-  const dir = path.resolve(process.cwd(), "../data/contact-enquiries");
+  const dir = getLocalContactDir();
   await fs.mkdir(/*turbopackIgnore: true*/ dir, { recursive: true });
-  const filePath = path.join(dir, `${dateFolder}-${payload.id}.json`);
+  const filePath = path.join(dir, `${dateFolder}-${normalized.id}.json`);
   await fs.writeFile(/*turbopackIgnore: true*/ filePath, body, "utf-8");
   return "local";
+}
+
+export async function listContactEnquiries(limit = 200): Promise<{
+  enquiries: ContactEnquiryPayload[];
+  storage: "gcs" | "local";
+}> {
+  const bucket = process.env.USER_DATA_GCS_BUCKET?.trim();
+
+  if (bucket) {
+    const token = await getCloudRunAccessToken();
+    const listRes = await fetch(
+      `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o?prefix=${encodeURIComponent("contact-enquiries/")}&maxResults=500`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!listRes.ok) {
+      throw new Error(`GCS list contact enquiries error (${listRes.status})`);
+    }
+    const listJson = (await listRes.json()) as {
+      items?: Array<{ name: string; timeCreated?: string }>;
+    };
+    const items = (listJson.items ?? [])
+      .filter((it) => it.name.endsWith(".json"))
+      .sort((a, b) => (b.timeCreated ?? b.name).localeCompare(a.timeCreated ?? a.name))
+      .slice(0, limit);
+
+    const enquiries: ContactEnquiryPayload[] = [];
+    const batchSize = 12;
+    for (let i = 0; i < items.length; i += batchSize) {
+      const batch = items.slice(i, i + batchSize);
+      const fetched = await Promise.all(
+        batch.map(async (it) => {
+          try {
+            const objRes = await fetch(
+              `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(it.name)}?alt=media`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (!objRes.ok) return null;
+            return normalizeEnquiry(await objRes.json());
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const item of fetched) {
+        if (item) enquiries.push(item);
+      }
+    }
+
+    enquiries.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    return { enquiries, storage: "gcs" };
+  }
+
+  const dir = getLocalContactDir();
+  let files: string[] = [];
+  try {
+    files = (await fs.readdir(/*turbopackIgnore: true*/ dir)).filter((f) =>
+      f.endsWith(".json")
+    );
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return { enquiries: [], storage: "local" };
+    }
+    throw err;
+  }
+
+  const sortedFiles = files.sort((a, b) => b.localeCompare(a)).slice(0, limit);
+  const enquiries: ContactEnquiryPayload[] = [];
+  for (const file of sortedFiles) {
+    try {
+      const raw = await fs.readFile(
+        /*turbopackIgnore: true*/ path.join(dir, file),
+        "utf-8"
+      );
+      const parsed = normalizeEnquiry(JSON.parse(raw));
+      if (parsed) enquiries.push(parsed);
+    } catch {
+      // Skip malformed local JSON
+    }
+  }
+  enquiries.sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+  return { enquiries, storage: "local" };
+}
+
+export async function updateContactEnquiry(
+  dateFolder: string,
+  id: string,
+  patch: { status?: ContactEnquiryStatus; adminNote?: string }
+): Promise<ContactEnquiryPayload | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFolder) || !/^RS-[A-Z0-9]{4,16}$/.test(id)) {
+    throw new Error("Invalid enquiry reference");
+  }
+
+  const bucket = process.env.USER_DATA_GCS_BUCKET?.trim();
+  let existing: ContactEnquiryPayload | null = null;
+
+  if (bucket) {
+    const token = await getCloudRunAccessToken();
+    const objectName = encodeURIComponent(`contact-enquiries/${dateFolder}/${id}.json`);
+    const getRes = await fetch(
+      `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${objectName}?alt=media`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (getRes.status === 404) return null;
+    if (!getRes.ok) throw new Error(`GCS contact read error (${getRes.status})`);
+    existing = normalizeEnquiry(await getRes.json());
+  } else {
+    const filePath = path.join(getLocalContactDir(), `${dateFolder}-${id}.json`);
+    try {
+      const raw = await fs.readFile(/*turbopackIgnore: true*/ filePath, "utf-8");
+      existing = normalizeEnquiry(JSON.parse(raw));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw err;
+    }
+  }
+
+  if (!existing) return null;
+
+  const updated: ContactEnquiryPayload = {
+    ...existing,
+    status: patch.status ?? existing.status ?? "new",
+    adminNote:
+      typeof patch.adminNote === "string"
+        ? patch.adminNote.slice(0, 2000)
+        : existing.adminNote ?? "",
+    updatedAt: new Date().toISOString(),
+  };
+
+  await saveContactEnquiry(updated);
+  return updated;
 }
 

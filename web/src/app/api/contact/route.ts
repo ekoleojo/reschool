@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { sendContactNotificationEmail } from "@/lib/mailer";
 import { saveContactEnquiry } from "@/lib/userStore";
 
 export const dynamic = "force-dynamic";
@@ -78,23 +79,37 @@ export async function POST(request: NextRequest) {
   const refId = `RS-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
   const submittedAt = new Date().toISOString();
 
+  const baseEnquiry = {
+    id: refId,
+    submittedAt,
+    fullName,
+    email,
+    role,
+    schoolOrUrn,
+    subject,
+    message,
+  };
+
+  // Forward to contact@reschool.uk (never throws; delivery status is logged on the stored record)
+  const mailResult = await sendContactNotificationEmail(baseEnquiry);
+  if (mailResult.status === "failed") {
+    console.error("Contact notification email failed:", mailResult.error);
+  }
+
   try {
     await saveContactEnquiry({
-      id: refId,
-      submittedAt,
-      fullName,
-      email,
-      role,
-      schoolOrUrn,
-      subject,
-      message,
+      ...baseEnquiry,
+      status: "new",
+      emailDelivery: mailResult.status,
+      emailDeliveredTo: mailResult.to,
+      emailError: mailResult.error,
     });
   } catch (err) {
     console.error("Failed to save contact enquiry:", err);
     return NextResponse.json(
       {
         error:
-          "We could not record your message automatically. Please email hello@reschool.uk directly.",
+          "We could not record your message automatically. Please email contact@reschool.uk directly.",
       },
       { status: 500, headers }
     );

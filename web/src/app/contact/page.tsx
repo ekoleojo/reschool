@@ -76,11 +76,11 @@ export default function ContactPage() {
                 <div className="kpi-label">General &amp; Support Enquiries</div>
                 <div style={{ marginTop: 4, fontWeight: 700, fontSize: 14.5 }}>
                   <a
-                    href={`mailto:${CONTACT_EMAILS.hello}`}
+                    href={`mailto:${CONTACT_EMAILS.contact}`}
                     className="mono"
                     style={{ color: "var(--brand-navy)", textDecoration: "underline" }}
                   >
-                    {CONTACT_EMAILS.hello}
+                    {CONTACT_EMAILS.contact}
                   </a>
                 </div>
               </div>

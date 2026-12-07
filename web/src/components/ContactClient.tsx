@@ -52,7 +52,7 @@ export function ContactClient() {
       });
       const data = (await res.json()) as { ok?: boolean; referenceId?: string; error?: string };
       if (!res.ok || !data.ok) {
-        setError(data.error ?? "Something went wrong. Please email hello@reschool.uk directly.");
+        setError(data.error ?? "Something went wrong. Please email contact@reschool.uk directly.");
       } else {
         setSubmittedRef(data.referenceId ?? "RS-RECEIVED");
         setFullName("");
@@ -61,7 +61,7 @@ export function ContactClient() {
         setMessage("");
       }
     } catch {
-      setError("Network error sending your message. Please email hello@reschool.uk directly.");
+      setError("Network error sending your message. Please email contact@reschool.uk directly.");
     } finally {
       setSubmitting(false);
     }

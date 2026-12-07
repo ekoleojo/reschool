@@ -4,6 +4,7 @@ export const SITE_DOMAIN = "reschool.uk";
 export const DEFAULT_SITE_URL = "https://reschool.uk";
 
 export const CONTACT_EMAILS = {
+  contact: "contact@reschool.uk",
   hello: "hello@reschool.uk",
   data: "data@reschool.uk",
   press: "press@reschool.uk",
